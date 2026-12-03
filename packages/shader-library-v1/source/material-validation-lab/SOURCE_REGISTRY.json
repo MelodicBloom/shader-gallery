@@ -1,6 +1,6 @@
 {
   "schemaVersion": "0.1.0",
-  "observedAt": "2026-10-17",
+  "observedAt": "2026-11-23",
   "statusVocabulary": ["approved-for-bounded-study", "reference-only", "pending-revision-pin", "excluded"],
   "sources": [
     {
