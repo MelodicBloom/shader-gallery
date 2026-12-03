@@ -22,11 +22,14 @@
 <script>
 const c = document.getElementById('c');
 const gl = c.getContext('webgl');
+const motion = matchMedia('(prefers-reduced-motion: reduce)');
+let t = 0, frame = 0, ready = false;
 
 function resize() {
   c.width  = innerWidth  * devicePixelRatio;
   c.height = innerHeight * devicePixelRatio;
   gl.viewport(0, 0, c.width, c.height);
+  if (ready && motion.matches) renderFrame();
 }
 resize();
 window.addEventListener('resize', resize);
@@ -74,14 +77,15 @@ gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
 const uTime = gl.getUniformLocation(prog, 'u_time');
 const uRes  = gl.getUniformLocation(prog, 'u_res');
 
-const motion = matchMedia('(prefers-reduced-motion: reduce)');
-let t = 0, frame = 0;
-function draw() {
-  frame = 0;
+function renderFrame() {
   gl.uniform2f(uRes, c.width, c.height);
-  t += 0.016;
   gl.uniform1f(uTime, t);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+function draw() {
+  frame = 0;
+  t += 0.016;
+  renderFrame();
   if (!motion.matches) frame = requestAnimationFrame(draw);
 }
 function sync() {
@@ -89,6 +93,7 @@ function sync() {
   if (!frame) frame = requestAnimationFrame(draw);
 }
 motion.addEventListener('change', sync);
+ready = true;
 draw();
 </script>
 </body>
