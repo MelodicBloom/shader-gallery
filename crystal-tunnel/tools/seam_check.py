@@ -32,4 +32,4 @@ half = 1.5
 subprocess.check_call(["ffmpeg", "-v", "error", "-y", "-stream_loop", "1", "-i", src,
     "-vf", f"trim=start={n/fps - half}:end={n/fps + half},setpts=PTS-STARTPTS",
     "-c:v", "libx264", "-preset", "slow", "-crf", "14", "-pix_fmt", "yuv420p", "-an", out])
-print("seam clip:", out)
+print("seam clip:", out, file=sys.stderr)
