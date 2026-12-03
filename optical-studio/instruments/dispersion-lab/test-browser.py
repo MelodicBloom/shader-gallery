@@ -74,7 +74,7 @@ def main():
             vd.fill('not a number')
             assert vd.input_value() == 'not a number' and export.is_disabled()
             downloads = []
-            page.on('download', downloads.append)
+            page.on('download', lambda download: downloads.append(download))
             export.dispatch_event('click')  # Bypass disabled-button UI to verify the export handler's guard.
             assert downloads == []
             vd.fill('')
