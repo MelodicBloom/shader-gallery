@@ -21,7 +21,9 @@ concurrency:
   cancel-in-progress: false
 jobs:
   review:
-    if: github.ref_name == github.event.repository.default_branch
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    env:
+      OCR_NO_UPDATE: '1'
     runs-on: ubuntu-24.04
     timeout-minutes: 16
     steps:
