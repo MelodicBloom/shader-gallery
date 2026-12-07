@@ -1,0 +1,93 @@
+name: OpenCodeReview (on demand)
+run-name: OpenCodeReview PR #${{ inputs.pr }} / ${{ inputs.mode }}
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Open same-repository pull request number
+        required: true
+        type: string
+      mode:
+        description: Preview without a model; review needs an approved repository model configuration
+        required: true
+        type: choice
+        default: preview
+        options: [preview, review]
+permissions:
+  contents: read
+  pull-requests: read
+concurrency:
+  group: open-code-review-${{ inputs.pr }}
+  cancel-in-progress: false
+jobs:
+  review:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    steps:
+      - name: Check out trusted workflow revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Resolve and check PR identity
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.pr }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$PR_NUMBER" =~ ^[1-9][0-9]{0,9}$ ]] || { echo "::error::Enter a PR number"; exit 1; }
+          data=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")
+          jq -e --arg repo "$GITHUB_REPOSITORY" '.state == "open" and .head.repo.full_name == $repo and .base.repo.full_name == $repo' <<<"$data" >/dev/null || { echo "::error::Only open same-repository PRs are enabled"; exit 1; }
+          head_sha=$(jq -r '.head.sha' <<<"$data")
+          base_sha=$(jq -r '.base.sha' <<<"$data")
+          [[ "$head_sha" =~ ^[a-f0-9]{40}$ && "$base_sha" =~ ^[a-f0-9]{40}$ ]]
+          basic="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::$basic"
+          git -c "http.extraheader=AUTHORIZATION: basic $basic" fetch --no-tags origin "refs/pull/$PR_NUMBER/head"
+          [[ "$(git rev-parse FETCH_HEAD)" == "$head_sha" ]] || { echo "::error::PR moved during handoff; run again"; exit 1; }
+          git merge-base "$base_sha" "$head_sha" >/dev/null
+          printf 'head=%s\nbase=%s\n' "$head_sha" "$base_sha" >> "$GITHUB_OUTPUT"
+      - name: Install pinned reviewer outside the checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm --prefix "$RUNNER_TEMP/ocr-tool" install --ignore-scripts --no-audit --no-fund --save-exact @alibaba-group/open-code-review@1.14.9
+          "$RUNNER_TEMP/ocr-tool/node_modules/.bin/ocr" --version
+      - name: Run preview or defensive review
+        env:
+          MODE: ${{ inputs.mode }}
+          OCR_ENABLE_MODEL_REVIEW: ${{ vars.OCR_ENABLE_MODEL_REVIEW }}
+          BASE_SHA: ${{ steps.pr.outputs.base }}
+          HEAD_SHA: ${{ steps.pr.outputs.head }}
+          OCR_LLM_URL: ${{ inputs.mode == 'review' && vars.OCR_LLM_URL || '' }}
+          OCR_LLM_MODEL: ${{ inputs.mode == 'review' && vars.OCR_LLM_MODEL || '' }}
+          OCR_LLM_TOKEN: ${{ inputs.mode == 'review' && secrets.OCR_LLM_TOKEN || '' }}
+          OCR_USE_ANTHROPIC: "false"
+          OCR_RAW_LOGGING: "0"
+        shell: bash
+        run: |
+          set -euo pipefail
+          executable="$RUNNER_TEMP/ocr-tool/node_modules/.bin/ocr"
+          args=(--from "$BASE_SHA" --to "$HEAD_SHA" --format json --exclude '.env,.env.*,**/.env,**/.env.*,**/*.pem,**/*.key,**/secrets/**,.github/workflows/**')
+          case "$MODE" in
+            preview) args+=(--preview) ;;
+            review)
+              [[ "$OCR_ENABLE_MODEL_REVIEW" == "true" ]] || { echo "::error::Model review is disabled until the provider and visibility of Actions reports are approved"; exit 1; }
+              [[ "$OCR_LLM_URL" == https://* && -n "$OCR_LLM_MODEL" && -n "$OCR_LLM_TOKEN" ]] || { echo "::error::Configure an approved OpenAI-compatible endpoint, model, and repo token first"; exit 1; }
+              args+=(--effort low --concurrency 1 --timeout 5 --max-tokens 16000 --max-tokens-budget 60000)
+              ;;
+            *) exit 2 ;;
+          esac
+          "$executable" review "${args[@]}" > "$RUNNER_TEMP/ocr-report.json"
+          jq -e 'type == "object" or type == "array"' "$RUNNER_TEMP/ocr-report.json" >/dev/null
+          printf 'Mode: %s\n\nBase: `%s`\n\nHead: `%s`\n' "$MODE" "$BASE_SHA" "$HEAD_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: Save report to the Actions run
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: open-code-review-pr-${{ inputs.pr }}
+          path: ${{ runner.temp }}/ocr-report.json
+          retention-days: 5
+          if-no-files-found: error
