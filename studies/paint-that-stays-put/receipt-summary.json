@@ -1,0 +1,205 @@
+{
+  "fixture": [
+    {
+      "marker": 0,
+      "triangle": 169,
+      "weights": [
+        0.13913043478260878,
+        0.4956521739130437,
+        0.3652173913043475
+      ],
+      "x": -0.402,
+      "y": -0.272,
+      "z": 0.20806128000000002
+    },
+    {
+      "marker": 1,
+      "triangle": 308,
+      "weights": [
+        0.7408695652173911,
+        0.06434782608695677,
+        0.19478260869565212
+      ],
+      "x": 0.23740000000000006,
+      "y": 0.13740000000000002,
+      "z": 0.22968974399999997
+    },
+    {
+      "marker": 2,
+      "triangle": 269,
+      "weights": [
+        0.17913043478260882,
+        0.6556521739130439,
+        0.16521739130434732
+      ],
+      "x": -0.1904,
+      "y": 0.096,
+      "z": 0.233363304
+    },
+    {
+      "marker": 3,
+      "triangle": 139,
+      "weights": [
+        0.04173913043478361,
+        0.4139130434782601,
+        0.5443478260869563
+      ],
+      "x": -0.27759999999999996,
+      "y": -0.40759999999999996,
+      "z": 0.207041184
+    },
+    {
+      "marker": 4,
+      "triangle": 246,
+      "weights": [
+        0.13043478260869446,
+        0.02173913043478315,
+        0.8478260869565224
+      ],
+      "x": 0.34750000000000003,
+      "y": -0.01749999999999996,
+      "z": 0.22375739999999997
+    }
+  ],
+  "resolution": [
+    640,
+    640
+  ],
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+  "summary": {
+    "a": {
+      "count": 250,
+      "median": 22.744241272636373,
+      "p95": 42.502069699909946,
+      "max": 43.92295060922109
+    },
+    "b": {
+      "count": 605,
+      "median": 0.10042303313624178,
+      "p95": 0.20723706717699283,
+      "max": 0.34852139205702315
+    },
+    "negative": {
+      "count": 605,
+      "median": 4.683608316822668,
+      "p95": 5.071428571428555,
+      "max": 5.184384227399611
+    },
+    "coverage": 1,
+    "coverageMin": 5,
+    "agreement": {
+      "count": 5,
+      "median": 0,
+      "p95": 0.2142857142857224,
+      "max": 0.2142857142857224
+    },
+    "aReturn": {
+      "count": 5,
+      "median": 0,
+      "p95": 0,
+      "max": 0
+    },
+    "bReturn": {
+      "count": 5,
+      "median": 0,
+      "p95": 0,
+      "max": 0
+    },
+    "perMarker": [
+      {
+        "marker": 0,
+        "surface": {
+          "count": 121,
+          "median": 0.10354868861788186,
+          "p95": 0.2306525718986159,
+          "max": 0.2736412375148308
+        },
+        "screenOffAxis": {
+          "count": 50,
+          "median": 11.549466626408876,
+          "p95": 43.7405542669347,
+          "max": 43.92295060922109
+        }
+      },
+      {
+        "marker": 1,
+        "surface": {
+          "count": 121,
+          "median": 0.09706357687565559,
+          "p95": 0.19883160572488232,
+          "max": 0.23197081808927844
+        },
+        "screenOffAxis": {
+          "count": 50,
+          "median": 20.359285734376215,
+          "p95": 39.71987493184928,
+          "max": 39.867435727863636
+        }
+      },
+      {
+        "marker": 2,
+        "surface": {
+          "count": 121,
+          "median": 0.1057697571382641,
+          "p95": 0.18706072263601278,
+          "max": 0.26727093088013365
+        },
+        "screenOffAxis": {
+          "count": 50,
+          "median": 22.744241272636373,
+          "p95": 38.30853683395441,
+          "max": 38.44521802149209
+        }
+      },
+      {
+        "marker": 3,
+        "surface": {
+          "count": 121,
+          "median": 0.12021755370692351,
+          "p95": 0.20723706717699283,
+          "max": 0.260542128253384
+        },
+        "screenOffAxis": {
+          "count": 50,
+          "median": 15.731925914219378,
+          "p95": 38.406971315863956,
+          "max": 38.556561176209634
+        }
+      },
+      {
+        "marker": 4,
+        "surface": {
+          "count": 121,
+          "median": 0.07712582004623501,
+          "p95": 0.21303501555695448,
+          "max": 0.34852139205702315
+        },
+        "screenOffAxis": {
+          "count": 50,
+          "median": 15.183729537577221,
+          "p95": 43.38289928922745,
+          "max": 43.556945533428745
+        }
+      }
+    ],
+    "gates": {
+      "sameStart": true,
+      "screenSensitivity": true,
+      "surface": true,
+      "negativeFails": true,
+      "coverage": true,
+      "return": true
+    }
+  },
+  "frames": 121,
+  "browser": "158.0.8127.0",
+  "evidence_boundary": "Software Chromium/SwiftShader only; this is a placement experiment, not calibrated optics or physical-device verification.",
+  "sha256": {
+    "index.html": "afe3c2b9e59d6b8e30215526a31bf077d2fec3c400843d5aaba0dae42dcb053d",
+    "optical.mjs": "492bd71397d28ebe075f0aaa12362d0eb8a9c63b6919aebfd6a81c7855ab4942",
+    "qa.py": "5a5e6bc53f041d15ed57a3f4ffd8749ab02dfb43e214b55bf1b3b70cce9c1ab9",
+    "fallback-a.png": "0875c32b3830556de462eaa4065c90e0eb128ce5a86f086f783d58b88959b485",
+    "fallback-b.png": "46827b988d0fd22a50fd5227304cc737dd629664835623009c3a70157a26a076",
+    "full-sweep-receipt.json": "9aac3901d09fd8cf848e9b34f8fdcf49e13578912394a5397d1d747f82e14ba5"
+  }
+}
