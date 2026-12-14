@@ -44,13 +44,30 @@ An endless zoom into a glowing cellular core through counter-rotating rings of c
 # any static server (or just double-click index.html; the shaders are inlined)
 python3 -m http.server 8000   # → http://localhost:8000/?q=high
 ```
-Quality presets:
-- **low** (default): half resolution, 1 spp. Shadow marches, secondary refraction marches and reflection marches are disabled with `#define LOWQ`.
-- **high:** full resolution, 2×2 spp, every effect on. It needs a strong desktop GPU.
+Quality presets (choose in the UI or with `?q=mobile|low|high`):
+- **mobile** (default for coarse primary pointers): 0.7 render pixels per CSS pixel, 1 spp, and lighter depth of field, bloom, and shafts. Sustained slow frames can reduce render scale to 0.4.
+- **low** (other devices): half resolution at capped device pixel ratio, 1 spp. Shadow marches, secondary refraction marches and reflection marches are disabled with `#define LOWQ`.
+- **high:** up to full device resolution at capped device pixel ratio, 2×2 spp, every effect on. It needs a strong desktop GPU.
 
 **Shadertoy:** paste `shaders/buffer_a.glsl` into **Buffer A** and `shaders/image.glsl` into **Image**. Set Image's iChannel0 to Buffer A with filter `mipmap` and wrap `clamp`.
 
-**Edit:** change `shaders/*.glsl`, then run `python3 tools/build.py` to regenerate `index.html` (the shaders are inlined), and `python3 tools/check_es.py` to compile both shaders as GLSL ES 3.00 (WebGL2) through Mesa.
+Both passes are capped at approximately 2.1 million render pixels. Paused and reduced-motion views draw on input or resize. Hidden tabs suspend the loop.
+
+### Build and verify
+
+From `crystal-tunnel/`, edit `shaders/*.glsl` and `tools/index.template.html` and regenerate the standalone page.
+
+```bash
+python3 tools/build.py
+python3 tools/build.py --check
+npm --prefix tools ci
+(cd tools && npx --no-install playwright install chromium)
+npm --prefix tools test
+```
+
+Set `CHROMIUM_PATH` to reuse a local Chromium binary. The GitHub Actions workflow checks generated HTML, exercises all three quality presets in Chromium WebGL2, and uploads the tested standalone page. The Vercel build uses `crystal-tunnel/` as its root and checks the generated HTML before serving it. `tools/check_es.py` also compiles the scene and post variants through Mesa when ModernGL is installed.
+
+Software-rendered CI catches shader compilation, framebuffer, and lifecycle failures. For device measurements, run the same loop segment on representative iOS and Android hardware, record the render dimensions and frame cadence, and compare the same quality settings. The adaptive target is about 30 fps and depends on the device.
 
 ## Offline render pipeline
 `tools/render.py` runs the **same GLSL** headless on the CPU (Mesa llvmpipe through EGL, with moderngl), so no GPU is needed:
