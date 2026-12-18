@@ -1,0 +1,11 @@
+{
+  "name": "crystal-tunnel-qa",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test smoke.test.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.61.1"
+  }
+}
