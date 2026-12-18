@@ -1,0 +1,54 @@
+name: Crystal Tunnel build and WebGL smoke
+
+on:
+  push:
+    paths:
+      - 'crystal-tunnel/**'
+      - '.github/workflows/crystal-tunnel.yml'
+  pull_request:
+    paths:
+      - 'crystal-tunnel/**'
+      - '.github/workflows/crystal-tunnel.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: crystal-tunnel
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: crystal-tunnel/tools/package-lock.json
+      - name: Verify committed HTML and build
+        run: |
+          python tools/build.py --check
+          python tools/build.py
+      - name: Install WebGL test runner
+        run: |
+          npm --prefix tools ci
+          cd tools
+          npx --no-install playwright install --with-deps chromium
+      - name: Exercise the generated HTML in Chromium
+        run: npm --prefix tools test
+      - name: Upload tested standalone demo
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: crystal-tunnel
+          path: |
+            crystal-tunnel/index.html
+            crystal-tunnel/media/hero_01.jpg
+          if-no-files-found: error
