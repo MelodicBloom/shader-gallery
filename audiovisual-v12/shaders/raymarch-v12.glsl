@@ -1,5 +1,5 @@
 #version 300 es
-// raymarch-v12.glsl — Materials v13 shared raymarched audiovisualizer engine
+// raymarch-v12.glsl — Materials v17 shared raymarched audiovisualizer engine
 // (filename kept for host compatibility).
 // ONE WebGL2 fragment program for every world: identity comes from data
 // (form family + morph target + palette + optics + seed + world number),
@@ -28,7 +28,15 @@
 // near-spherical; all variation/deformation amplitudes are bounded so
 // object forms still fit the r<1.62 bounding sphere. Unset identity /
 // deform uniforms default to motif 0 / matte / no deformation.
-// All 36 form families are real signed-distance fields, sphere-traced with
+// v17: dedicated material motifs 31-41 (tiger-eye chatoyancy, anodized
+// Ti oxide field, brushed steel, concrete, woodgrain, polished marble,
+// bismuth hopper, gold-foil crinkle, morpho multilayer, bubble membrane,
+// moonstone adularescence) on material form 36 (slab/cabochon/sheet/
+// shell/hopper by motif); Motif engine fields roughMap/sssCol/filmNmField/
+// anisoDir+Amt/emisCol/coat/f0/transAmt/aoMul; anisotropic GGX + sheen +
+// clearcoat lobes; transmission=0 when metal>0.5; emissive default 0 for
+// dedicated motifs (hi no longer glows); morph suppressed motif>=18.
+// All 37 form families are real signed-distance fields, sphere-traced with
 // tetrahedron normals, soft shadows, 5-tap AO and depth fog. Optics are
 // analytic approximations (GGX / Schlick-from-IOR / thin-film + Bragg-Snell /
 // grating / dispersion / SSS wrap+backlight / Beer-Lambert / Voronoi glints)
@@ -44,7 +52,11 @@
 // Pointer = movable light + local SDF bulge field. Tap = impulse shockwave
 // ring deforming the surface. Form 21 is the raymarched kaleidoscopic
 // diamond-facet prism tunnel (reel DhBuDqMsEww equivalent, upgraded to 3D).
-precision highp float;
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;  // SDF/raymarch positions need highp on mobile
+#else
+precision mediump float;  // fallback: relief amplitudes are bounded
+#endif
 
 in vec2 v_uv;
 out vec4 outColor;
@@ -139,6 +151,7 @@ float vPick(float salt) {
 float varAmpOf(int form) {
   if (form == 21) return 0.0;
   if (form == 27) return 0.25;
+  if (form == 36) return 0.0;  // material slab: no shape variation
   if (form == 17 || form == 18) return 0.45;
   if (form == 3 || form == 14 || form == 23 || form == 30) return 0.60;
   return 1.0;
@@ -147,7 +160,7 @@ float varAmpOf(int form) {
 // everything else is organised around the y axis (xz plane).
 bool faceXYForm(int form) {
   return form == 11 || form == 17 || form == 18 || form == 21
-      || form == 23 || form == 24 || form == 30;
+      || form == 23 || form == 24 || form == 30 || form == 36;
 }
 int domForm() { return gMorph < 0.5 ? u_form : u_formB; }
 // Shared SDF/albedo parameters (must agree between geometry and pattern).
@@ -298,7 +311,7 @@ float sdTetra(vec3 p, float s) {
 }
 // Polynomial smooth-min (iq): metaball / organic union.
 float smin(float a, float b, float k) {
-  float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+  float h = clamp(0.5 + 0.5 * (b - a) / max(k, 1e-4), 0.0, 1.0);
   return mix(b, a, h) - k * h * (1.0 - h);
 }
 // Kaleidoscope polar fold in the xy plane: n wedges around z, phase offset.
@@ -353,6 +366,7 @@ float tunnelTwist(float z) {
 // butterfly, portal) read correctly at orbit (0,0). Shared by SDF + albedo.
 vec3 localP(int form, vec3 p) {
   if (form == 21) return p;  // tunnel: no variant reorientation, ever
+  if (form == 36) return rotX(rotY(p, 0.10), -0.14);  // material slab face
   // Per-world orientation offset under the form's own pose (soft version
   // for butterfly/ui so they stay instantly recognisable).
   p = (form == 17 || form == 18) ? gVarRotSoft * p : gVarRot * p;
@@ -407,7 +421,7 @@ float formDistRaw(int form, vec3 p) {
     float pf = pPlanetFreq();
     float disp = (fbm3(q * pf + gSeedOff) - 0.5)
                * mix(0.17, 0.30, vPick(30.0)) * (0.55 + 0.75 * gHigh)
-               * (gMotif == 18 ? 0.10 : 1.0);  // opal: polished cabochon
+               * (gMotif >= 18 ? 0.10 : 1.0);  // opal: polished cabochon
     float ridge = (fbm3(q * pf * mix(2.1, 2.9, vPick(31.0)) - gSeedOff) - 0.5)
                 * 0.05 * gHigh;
     return length(q) - mix(0.90, 0.97, vPick(32.0)) - disp - ridge;
@@ -928,6 +942,24 @@ float formDistRaw(int form, vec3 p) {
     float pod = sdEllipsoid(q - vec3(0.0, -0.52, 0.0), vec3(0.52, 0.34, 0.52));
     return smin(min(outer, inner), smin(bud, pod, 0.10), 0.06);
   }
+  if (form == 36) {  // v17 material body, shape by dedicated motif
+    if (gMotif == 40) return abs(length(q) - 0.95) - 0.012;  // bubble membrane shell
+    if (gMotif == 31 || gMotif == 41)  // polished cabochon
+      return sdEllipsoid(q, vec3(0.96, 0.80, 0.62));
+    if (gMotif == 37) {  // bismuth hopper: square stepped terraces, centre pit
+      float sq = max(abs(q.x), abs(q.y));
+      float stepId = clamp(floor(sq * 4.2), 0.0, 3.0);
+      float top = -0.10 + stepId * 0.16;          // terraces rise outward
+      float d = max(sq - 0.92, max(q.z - top, -0.52 - q.z));
+      return d * 0.92;
+    }
+    if (gMotif == 38)  // crinkled sheet (displacement in map)
+      return sdRoundBox(q, vec3(0.96, 0.74, 0.055), 0.05);
+    if (gMotif == 35)  // wood plank
+      return sdRoundBox(q, vec3(0.99, 0.68, 0.34), 0.07);
+    // slab: steel / titanium / concrete / marble / silver
+    return sdRoundBox(q, vec3(0.93, 0.79, 0.40), 0.10);
+  }
   if (form == 35) {  // spiro-torus: spirograph-modulated ring + inner ring
     float R = mix(0.58, 0.70, vPick(129.0));
     float m = 3.0 + floor(vPick(130.0) * 5.0);            // 3..7 lobes
@@ -953,7 +985,7 @@ float formDistRaw(int form, vec3 p) {
 // fades toward the centre, keeping the r<1.62 bound intact.
 float formDist(int form, vec3 p) {
   float d = formDistRaw(form, p);
-  if (form == 21 || form == 27) return d;
+  if (form == 21 || form == 27 || form == 36) return d;
   vec3 q = localP(form, p);
   float ang = (form == 11 || form == 17 || form == 18 || form == 23
                || form == 24 || form == 30)
@@ -962,7 +994,7 @@ float formDist(int form, vec3 p) {
   // out under it instead of fighting the world's own pattern.
   float amp = mix(0.008, 0.030, vPick(10.0)) * varAmpOf(form)
             * (1.0 - 0.72 * gMotifStr * (gMotif != 0 ? 1.0 : 0.30))
-            * (gMotif == 18 ? 0.08 : 1.0);
+            * (gMotif >= 18 ? 0.08 : 1.0);
   float fall = smoothstep(0.25, 0.95, length(q));
   d -= amp * cos(ang * gLobes + gVar.w * TAU) * fall;
   d -= amp * 0.45 * cos(ang * (gLobes + 3.0) - gVar.x * TAU) * fall;
@@ -1048,15 +1080,16 @@ vec3 domain(vec3 p) {
   float wf = mix(1.7, 3.3, gVar.z);
   float wp = gVar.w * TAU;
   float wamp = mix(0.010, 0.028, vPick(9.0)) * gVarAmp
-             * (1.0 - 0.45 * gMotifStr) * (gMotif == 18 ? 0.15 : 1.0);
+             * (1.0 - 0.45 * gMotifStr) * (gMotif >= 18 ? 0.15 : 1.0);
   q += wamp * vec3(sin(q.y * wf + wp),
                    sin(q.z * wf * 1.13 + wp * 1.7),
                    sin(q.x * wf * 0.87 - wp));
+  float ded = (gMotif >= 31 || gMotif == 26) ? 0.08 : 1.0;  // slabs/sheets stay slabs under bass
   float twistA = (u_twist * 0.55 * (0.85 + 0.30 * gVar.y)
-                  + gLow * 0.38) * q.y;
+                  + gLow * 0.38) * q.y * ded;
   q.xz = rot2(q.xz, twistA);
-  q.x += (0.05 + 0.05 * gVar.y) * gLow * q.y * q.y;   // bend
-  q.z += (gVar.x - 0.5) * 0.06 * gLow * q.y * q.y;    // variant bend dir
+  q.x += (0.05 + 0.05 * gVar.y) * gLow * q.y * q.y * ded;   // bend
+  q.z += (gVar.x - 0.5) * 0.06 * gLow * q.y * q.y * ded;    // variant bend dir
   return q;
 }
 
@@ -1075,6 +1108,92 @@ float map(vec3 p) {
     // meet: topology genuinely passes through intermediate states.
     d = mix(da, db, gMorph)
       - 0.16 * sin(PI * gMorph) * exp(-abs(da - db) * 2.2);
+  }
+  // Pass2 geometry rebuild (motifs 19-29): true SDF displacement, not
+  // palette. Silhouette + tetrahedron normals (calcNormal taps map())
+  // carry the relief; specular/iridescence then ride real normals.
+  // Amplitudes bounded <=0.09 so r<1.62 bound + step safety hold.
+  // Audio: lows swell relief, highs shiver velvet/grass pile.
+  // Touch: pointer bulge + impulse below compose on top.
+  if (!gTunnel && gMotif >= 19 && gMotif != 31 && gMotif != 40 && gMotif != 41 && abs(d) < (gMotif==21?0.19:(gMotif>=32&&gMotif!=38?0.07:0.14))) { // near-surface only; polished/membrane motifs skip displacement taps
+    float h = 0.0;
+    if (gMotif == 19) {          // labradorite: stepped lamellar plates
+      vec4 plate = voro(q * 2.6 + gSeedOff);
+      float lam = sin(dot(q, normalize(vec3(0.7,0.5,0.5))) * 42.0 + plate.z * 6.28);
+      h = (plate.z - 0.5) * 0.060 - exp(-plate.w * 9.0) * 0.038 + lam * 0.007;
+    } else if (gMotif == 20) {   // abalone: terraced growth ridges
+      float warp = fbm3(q * 1.8 + gSeedOff);
+      float band = sin((length(q) * 7.0 + q.y * 3.0 + warp * 4.5) * 3.14159);
+      h = smoothstep(-0.3, 0.9, band) * 0.048 + pow(max(band, 0.0), 6.0) * 0.020;
+    } else if (gMotif == 21) {   // malachite v16: SURFACE botryoidal domes
+      // Pass3 root cause: v15 dome centres sat inside the body, so exp()
+      // falloff was near-constant at the surface -> bands without relief.
+      // Centres now ON the unit sphere; chord distance dir<->centre makes
+      // domes swell the silhouette and grooves carve between them.
+      vec3 dir = q / max(length(q), 1e-4); // div0 safeguard
+      float c1 = length(dir - normalize(vec3(0.55,0.45,0.70)));
+      float c2 = length(dir - normalize(vec3(-0.75,-0.25,0.62)));
+      float c3 = length(dir - normalize(vec3(0.05,-0.85,0.52)));
+      float c4 = length(dir - normalize(vec3(-0.30,0.80,-0.52)));
+      float cmin = min(min(c1,c2),min(c3,c4));
+      float domes = exp(-c1*c1/0.16)+exp(-c2*c2/0.20)+exp(-c3*c3/0.18)+exp(-c4*c4/0.22);
+      float rings = sin(cmin*30.0 + fbm3(q*2.2+gSeedOff)*3.5);
+      h = 0.150*(domes-0.42)                       // |h|<=~0.13 bounded
+        - 0.030*pow(max(-rings,0.0),3.0)           // carved concentric grooves
+        + 0.010*pow(max(rings,0.0),4.0);           // polished ring crests
+    } else if (gMotif == 22) {   // velvet: pile fuzz silhouette
+      h = (fbm3(q * 13.0 + gSeedOff) - 0.5) * 0.055
+        + (fbm3(q * 32.0 - gSeedOff) - 0.5) * 0.028 * (1.0 + 0.5 * gHigh);
+    } else if (gMotif == 23) {   // pearl: near-smooth, faint orient swell
+      h = (fbm3(q * 2.0 + gSeedOff) - 0.5) * 0.016;
+    } else if (gMotif == 24) {   // plaster: relief continents
+      h = (fbm3(q * 2.4 + gSeedOff) - 0.5) * 0.075;
+    } else if (gMotif == 25) {   // obsidian: conchoidal facet steps
+      vec4 fc = voro(q * 3.2 + gSeedOff);
+      h = (fc.z - 0.5) * 0.045 - exp(-fc.w * 10.0) * 0.025;
+    } else if (gMotif == 26) {   // silver: brushed micro-relief only
+      h = sin(dot(q, normalize(vec3(0.2,1.0,0.3))) * 110.0) * 0.006;
+    } else if (gMotif == 27) {   // grass: fibre spikes
+      float pile = fbm3(q * 9.0 + gSeedOff);
+      h = pow(pile, 2.0) * 0.085 * (1.0 + 0.4 * gHigh) - 0.02;
+    } else if (gMotif == 28) {   // silicone: soft low swell, no drip
+      h = (fbm3(q * 2.2 + gSeedOff) - 0.5) * 0.035;
+    } else if (gMotif == 30) {   // granite: granular relief
+      vec4 gr = voro(q * 7.0 + gSeedOff);
+      h = (gr.z - 0.5) * 0.040 - exp(-gr.w * 9.0) * 0.022;
+    } else if (gMotif == 29) {   // coral: polyp bumps
+      vec4 po = voro(q * 4.5 + gSeedOff);
+      h = smoothstep(0.4, 0.95, po.z) * 0.055 - exp(-po.w * 8.0) * 0.02;
+    } else if (gMotif >= 31) {   // v17 dedicated material displacement
+      vec3 mq = localP(36, q);   // slab-local coords (morpho: wing q below)
+      if (gMotif == 31 || gMotif == 41) {
+        h = 0.0;  // polished cabochon: no displacement, fibre/schiller are optical
+      } else if (gMotif == 32 || gMotif == 33) {  // brushed micro-grooves |h|<=0.003
+        h = 0.0025 * sin(dot(mq, vec3(0.0, 1.0, 0.0)) * 180.0 + fbm3(mq * 6.0 + gSeedOff) * 3.0);
+      } else if (gMotif == 34) {  // concrete pits + grain, h in [-0.021,0.003]
+        float pit = smoothstep(0.72, 0.95, fbm3(mq * 7.0 + gSeedOff));
+        h = -0.018 * pit - 0.006 * (fbm3(mq * 22.0 - gSeedOff) - 0.5);
+      } else if (gMotif == 35) {  // wood latewood groove, registered to rings
+        float rr = length(mq.xy - vec2(0.15, 0.0)) + 0.10 * fbm3(mq * 2.2 + gSeedOff);
+        float late = smoothstep(0.72, 0.95, fract(rr * 7.0));
+        h = -0.008 * late;
+      } else if (gMotif == 36) {  // marble vein micro-groove only
+        float vein = pow(1.0 - abs(sin(dot(mq, vec3(1.6, 0.7, 1.1)) * 3.0
+                       + fbm3(mq * 1.8 + gSeedOff) * 7.0)), 14.0);
+        h = -0.003 * vein;
+      } else if (gMotif == 37) {  // bismuth: terraces are form; micro step edge
+        float sq = max(abs(mq.x), abs(mq.y));
+        h = 0.004 * sin(sq * 52.0);
+      } else if (gMotif == 38) {  // foil crinkle facets |h|<=0.045, safety 0.62
+        vec4 fc = voro(mq * 3.4 + gSeedOff);
+        h = (fc.z - 0.5) * 0.07 - exp(-fc.w * 8.0) * 0.02;
+      } else if (gMotif == 39) {  // morpho scale-shingle rows on wing
+        h = 0.010 * fract(q.y * 9.0 + abs(q.x) * 2.0);
+      } else if (gMotif == 40) {  // bubble: membrane stays a shell
+        h = 0.0;
+      }
+    }
+    d -= h * (0.85 + 0.35 * gLow) * gMotifStr;
   }
   float breathe = 1.0 + 0.055 * gLow;
   if (!gTunnel) d *= breathe;
@@ -1526,6 +1645,8 @@ vec4 albedoOf(int form, vec3 p, vec3 n) {
     col = mix(col, C, pow(s, 5.0) * 0.6);
     col = mix(col, C * 1.15, smoothstep(0.24, 0.05, length(q)));
     emis = pow(s, 9.0) * 0.4 + smoothstep(0.24, 0.05, length(q)) * 0.6;
+  } else if (form == 36) {  // material slab: dedicated tint leads, no emissive
+    col = vec3(0.5); emis = 0.0;
   } else if (form == 27) {  // glass marble tint (ribbons added in shading)
     float band = 0.5 + 0.5 * sin(dot(q, vec3(2.0, 3.0, 1.0)) * 2.2 + t * 0.5);
     col = mix(A, B, band);
@@ -1543,6 +1664,9 @@ vec3 backdrop(vec3 rd) {
   float h = clamp(rd.y * 0.5 + 0.5, 0.0, 1.0);
   vec3 col = mix(u_colA * 0.018, u_colB * 0.032, h);
   col += u_colC * 0.014 * pow(1.0 - abs(rd.y), 3.0);          // horizon glow
+  if (gMotif >= 31) {  // dedicated materials: neutral studio, no palette wash
+    col = mix(vec3(0.012, 0.014, 0.020), vec3(0.030, 0.034, 0.044), h);
+  }
   float strip = exp(-pow((rd.y - 0.42) * 5.5, 2.0))
               * (0.55 + 0.45 * sin(atan(rd.z, rd.x) * 2.0));
   col += vec3(0.55, 0.60, 0.68) * strip * 0.045;              // softbox strip
@@ -1550,7 +1674,7 @@ vec3 backdrop(vec3 rd) {
   col += u_colB * strip2 * 0.05;
   // Sparkle field (highs raise density/brightness).
   vec3 cell = floor(rd * 96.0);
-  float sp = step(0.9993 - 0.0012 * gHigh, hash13(cell));
+  float sp = (gMotif >= 31 ? 0.0 : step(0.9993 - 0.0012 * gHigh, hash13(cell)));  // no sparkle stars on specimens
   col += vec3(0.9) * sp * (0.15 + 0.45 * gHigh);
   return col;
 }
@@ -1586,7 +1710,8 @@ float softShadow(vec3 ro, vec3 rd) {
   // iq soft shadow: penumbra from min(k*d/t) along the light ray.
   float res = 1.0;
   float t = 0.03;
-  for (int i = 0; i < 12; i++) {
+  int shTaps = u_steps < 80 ? 7 : 12; // v16 throughput drill
+  for (int i = 0; i < 12; i++) { if (i >= shTaps) break;
     float h = map(ro + rd * t);
     res = min(res, 11.0 * h / t);
     t += clamp(h, 0.025, 0.30);
@@ -1598,7 +1723,8 @@ float calcAO(vec3 p, vec3 n) {
   // 5-tap ambient occlusion along the normal.
   float occ = 0.0;
   float sca = 1.0;
-  for (int i = 0; i < 5; i++) {
+  int aoTaps = u_steps < 80 ? 3 : 5;
+  for (int i = 0; i < 5; i++) { if (i >= aoTaps) break;
     float h = 0.02 + 0.11 * float(i);
     float d = map(p + n * h);
     occ += (h - d) * sca;
@@ -1611,6 +1737,7 @@ float calcAO(vec3 p, vec3 n) {
 // forms get a whisper, hard forms full etching. Applied once per hit pixel
 // in shade() — never in the march — so cost is one fbm3 + two hashes.
 float detailOf(int form) {
+  if (form == 36) return 0.06;  // dedicated materials: no generic etch
   if (form == 21) return 0.10;
   if (form == 22) return 0.30;
   if (form == 27) return 0.20;
@@ -1636,6 +1763,7 @@ float frameOf(int form) {
   if (form == 30) return 0.85;   // star-prism
   if (form == 33 || form == 34) return 0.90;
   if (form == 29 || form == 35) return 0.92;
+  if (form == 36) return 0.88;  // material slab fills card
   if (form == 28 || form == 31 || form == 32) return 0.95;
   return 1.0;
 }
@@ -1653,13 +1781,33 @@ float frameOf(int form) {
 struct Motif {
   float fill; float hi; float lo; float vari;
   float bump; vec3 bumpDir; float emis;
-  vec3 tint; float tintAmt;  // opal buried play-of-colour (motif 18)
+  vec3 tint; float tintAmt;  // dedicated albedo / F0 tint (motifs >=18)
+  // v17 engine fields; -1 = unset (legacy scalar path), else authored map.
+  float roughMap;            // spatial roughness [0.03,0.96]
+  vec3 sssCol; float sssAmt; // per-channel SSS colour + amount (0 = none)
+  float filmNmField;         // film thickness field nm (-1 unset, 0 off)
+  float filmAmt; float filmMetal;  // film strength; 1 = oxide-on-metal (no pi flip)
+  vec3 anisoDir; float anisoAmt;   // anisotropic GGX axis + amount 0..1
+  vec3 emisCol;              // authored emissive colour, default 0
+  float coat;                // clearcoat amount approx (0..1, rough 0.08)
+  float sheenAmt; vec3 sheenCol;   // Charlie-approx rim sheen
+  vec3 f0; float f0Amt;      // authored linear F0 (metals)
+  float transAmt;            // transmission override (-1 unset)
+  float aoMul;               // pit/crease AO multiplier
+  float metalAmt;            // metalness override (-1 unset)
 };
 Motif motifLayer(vec3 pObj, vec3 nObj) {
   Motif m;
   m.fill = 0.5; m.hi = 0.0; m.lo = 0.0; m.vari = vPick(160.0);
   m.bump = 0.0; m.bumpDir = vec3(0.0, 1.0, 0.0); m.emis = 0.0;
   m.tint = vec3(0.0); m.tintAmt = 0.0;
+  m.roughMap = -1.0; m.sssCol = vec3(1.0); m.sssAmt = -1.0;
+  m.filmNmField = -1.0; m.filmAmt = 0.0; m.filmMetal = 0.0;
+  m.anisoDir = vec3(0.0, 1.0, 0.0); m.anisoAmt = 0.0;
+  m.emisCol = vec3(0.0); m.coat = 0.0;
+  m.sheenAmt = 0.0; m.sheenCol = vec3(1.0);
+  m.f0 = vec3(0.04); m.f0Amt = 0.0; m.transAmt = -1.0; m.aoMul = 1.0;
+  m.metalAmt = -1.0;
   if (gMotifStr <= 0.003) return m;
   int form = domForm();
   vec3 q = localP(form, pObj);
@@ -1932,6 +2080,239 @@ Motif motifLayer(vec3 pObj, vec3 nObj) {
     m.lo = (1.0 - smoothstep(0.25, 0.55, milk)) * 0.18;  // gentle, no grooves
     m.bump = (milk - 0.5) * 0.18; m.bumpDir = dir;        // polished, near-flat
     m.emis = pinMask * 0.55 + harMask * 0.10;
+  } else if (gMotif == 19) {  // labradorite: dark base, lamellar schiller plates
+    vec4 plate = voro(q * (2.6 * s) + gSeedOff);
+    float lam = 0.5 + 0.5 * sin(dot(q, normalize(vec3(0.7,0.5,0.5))) * 42.0 * s + plate.z * 6.28);
+    float flash = smoothstep(0.35,0.85,plate.z) * (0.35+0.65*lam);
+    vec3 base = mix(vec3(0.035,0.045,0.07), vec3(0.10,0.13,0.16), fbm3(q*2.0*s+gSeedOff));
+    vec3 schiller = mix(vec3(0.02,0.25,0.85), vec3(0.05,0.85,0.75), plate.z);
+    schiller = mix(schiller, vec3(0.95,0.65,0.15), smoothstep(0.88,0.98,plate.z)*0.45);
+    m.tint = base + schiller * flash * 0.62; m.tintAmt = 0.97;
+    m.fill = plate.z; m.vari = plate.z; m.hi = flash; m.lo = exp(-plate.w*7.0)*0.7;
+    m.bump = (lam-0.5)*0.35; m.bumpDir = dir; m.emis = flash*0.22;
+  } else if (gMotif == 20) {  // abalone: nacre growth bands, green-pink thin film
+    float warp = fbm3(q*(1.8*s)+gSeedOff);
+    float band = 0.5+0.5*sin((r3*7.0 + axis*3.0 + warp*4.5)*s*3.14159);
+    float band2 = 0.5+0.5*sin((ang*2.0 + r3*11.0 + warp*6.0)*s);
+    vec3 nacre = mix(vec3(0.08,0.45,0.32), vec3(0.75,0.55,0.65), band);
+    nacre = mix(nacre, vec3(0.25,0.55,0.85), band2*0.45);
+    nacre = mix(nacre, vec3(0.92,0.88,0.72), smoothstep(0.75,0.95,band)*0.5);
+    m.tint = nacre; m.tintAmt = 0.97; m.fill = band; m.vari = band2;
+    m.hi = smoothstep(0.8,0.98,band)*0.7; m.lo = smoothstep(0.85,0.98,1.0-band)*0.35;
+    m.bump = (band-0.5)*0.3; m.bumpDir = dir; m.emis = m.hi*0.12;
+  } else if (gMotif == 21) {  // malachite: deep green botryoidal concentric bands
+    float c1 = length(q - vec3(0.35,0.25,0.2)); float c2 = length(q - vec3(-0.4,-0.2,0.3));
+    float c3 = length(q - vec3(0.0,-0.45,-0.25));
+    float dmin = min(c1, min(c2,c3));
+    float band = 0.5+0.5*sin(dmin*34.0*s + fbm3(q*2.2*s+gSeedOff)*3.0);
+    vec3 green = mix(vec3(0.01,0.16,0.07), vec3(0.05,0.55,0.28), band);
+    green = mix(green, vec3(0.45,0.95,0.62), smoothstep(0.82,0.98,band)*0.65);
+    green = mix(green, vec3(0.0,0.05,0.03), smoothstep(0.85,0.98,1.0-band)*0.6);
+    m.tint = green; m.tintAmt = 0.98; m.fill = band; m.vari = band;
+    m.hi = smoothstep(0.85,0.99,band)*0.55; m.lo = smoothstep(0.85,0.99,1.0-band)*0.6;
+    m.bump = (band-0.5)*0.45; m.bumpDir = dir; m.emis = 0.0;
+  } else if (gMotif == 22) {  // velvet: magenta pile, fibre grain, no gloss
+    float pile = fbm3(q*(7.0*s)+gSeedOff);
+    float fibre = 0.5+0.5*sin(dot(q,normalize(vec3(0.8,0.3,0.5)))*90.0*s + pile*8.0);
+    vec3 vel = mix(vec3(0.07,0.005,0.05), vec3(0.34,0.02,0.20), pile);
+    vel *= 0.75+0.45*fibre;
+    vel = mix(vel, vec3(0.55,0.10,0.34), smoothstep(0.78,0.96,pile)*0.35);
+    m.tint = vel; m.tintAmt = 0.98; m.fill = pile; m.vari = fibre;
+    m.sheenAmt = 0.8; m.sheenCol = vec3(0.85, 0.25, 0.55); m.sssAmt = 0.25;
+    m.hi = smoothstep(0.85,0.99,fibre)*0.25; m.lo = (1.0-pile)*0.5;
+    m.bump = (fibre-0.5)*0.8; m.bumpDir = tang; m.emis = 0.0;
+  } else if (gMotif == 23) {  // pearl/moonstone: milky nacre, pastel orient
+    float warp = fbm3(q*(1.6*s)+gSeedOff);
+    float band = 0.5+0.5*sin((r3*6.0+axis*2.0+warp*4.0)*s*3.14159);
+    vec3 nacre = mix(vec3(0.92,0.90,0.86), vec3(0.85,0.72,0.80), band);
+    nacre = mix(nacre, vec3(0.62,0.80,0.82), smoothstep(0.6,0.95,warp)*0.55);
+    nacre = mix(nacre, vec3(0.55,0.68,0.95), smoothstep(0.75,0.98,band)*0.35);
+    m.tint=nacre; m.tintAmt=0.97; m.fill=band; m.vari=warp;
+    m.hi=smoothstep(0.8,0.98,band)*0.5; m.lo=0.08; m.bump=(band-0.5)*0.15; m.bumpDir=dir; m.emis=m.hi*0.08;
+  } else if (gMotif == 24) {  // plaster/white earth: pale relief, matte
+    float rel = fbm3(q*(2.4*s)+gSeedOff);
+    vec3 pl = mix(vec3(0.72,0.70,0.66), vec3(0.94,0.93,0.90), rel);
+    pl = mix(pl, vec3(0.80,0.76,0.68), smoothstep(0.65,0.9,fbm3(q*4.0*s-gSeedOff))*0.5);
+    m.tint=pl; m.tintAmt=0.97; m.fill=rel; m.vari=rel;
+    m.hi=smoothstep(0.8,0.98,rel)*0.25; m.lo=(1.0-rel)*0.35; m.bump=(rel-0.5)*0.6; m.bumpDir=dir; m.emis=0.0;
+  } else if (gMotif == 25) {  // obsidian: near-black volcanic glass
+    float flow = fbm3(q*(3.0*s)+gSeedOff);
+    vec3 ob = mix(vec3(0.008,0.008,0.014), vec3(0.05,0.045,0.07), flow);
+    ob = mix(ob, vec3(0.16,0.10,0.10), smoothstep(0.82,0.97,flow)*0.35);
+    m.tint=ob; m.tintAmt=0.98; m.fill=flow; m.vari=flow;
+    m.hi=smoothstep(0.85,0.99,flow)*0.4; m.lo=0.2; m.bump=(flow-0.5)*0.2; m.bumpDir=dir; m.emis=0.0;
+  } else if (gMotif == 26) {  // silver: neutral metal, brushed grain
+    float brush = 0.5+0.5*sin(dot(q,normalize(vec3(0.2,1.0,0.3)))*110.0*s+fbm3(q*3.0*s+gSeedOff)*6.0);
+    vec3 ag = mix(vec3(0.55,0.57,0.60), vec3(0.92,0.93,0.95), brush);
+    m.tint=ag; m.tintAmt=0.97; m.fill=brush; m.vari=brush;
+    m.hi=smoothstep(0.85,0.99,brush)*0.5; m.lo=(1.0-brush)*0.3; m.bump=(brush-0.5)*0.5; m.bumpDir=dir; m.emis=0.0;
+    m.f0=vec3(0.97,0.96,0.92); m.f0Amt=1.0; m.metalAmt=1.0; m.transAmt=0.0;
+    m.anisoDir=normalize(vec3(0.2,1.0,0.3)); m.anisoAmt=0.85;
+    m.roughMap=clamp(0.05+0.07*brush,0.04,0.14); m.sssAmt=0.0;
+  } else if (gMotif == 27) {  // grass: chlorophyll fibre
+    float pile = fbm3(q*(6.0*s)+gSeedOff);
+    float fibre = 0.5+0.5*sin(dot(q,normalize(vec3(0.3,1.0,0.2)))*80.0*s+pile*9.0);
+    vec3 gr = mix(vec3(0.02,0.16,0.03), vec3(0.16,0.55,0.12), pile);
+    gr *= 0.7+0.55*fibre; gr = mix(gr, vec3(0.55,0.85,0.25), smoothstep(0.8,0.97,pile)*0.4);
+    m.tint=gr; m.tintAmt=0.98; m.fill=pile; m.vari=fibre;
+    m.hi=smoothstep(0.85,0.99,fibre)*0.3; m.lo=(1.0-pile)*0.45; m.bump=(fibre-0.5)*0.8; m.bumpDir=tang; m.emis=0.0;
+  } else if (gMotif == 28) {  // silicone: pale matte SSS, soft fuzz
+    float soft = fbm3(q*(2.2*s)+gSeedOff);
+    vec3 si = mix(vec3(0.78,0.68,0.66), vec3(0.94,0.86,0.82), soft);
+    m.tint=si; m.tintAmt=0.97; m.fill=soft; m.vari=soft;
+    m.hi=0.1; m.lo=(1.0-soft)*0.25; m.bump=(soft-0.5)*0.25; m.bumpDir=dir; m.emis=0.0;
+  } else if (gMotif == 29) {  // coral: pink bases, cyan tips, green hearts (mech benchmark)
+    float polyp = voro(q*(4.5*s)+gSeedOff).z;
+    float tip = smoothstep(0.55,0.95,axis*0.5+0.5+fbm3(q*3.0*s+gSeedOff)*0.35);
+    vec3 co = mix(vec3(0.72,0.28,0.42), vec3(0.15,0.75,0.80), tip);
+    co = mix(co, vec3(0.15,0.65,0.30), smoothstep(0.8,0.97,polyp)*0.55);
+    co = mix(co, vec3(0.95,0.55,0.35), smoothstep(0.2,0.45,polyp)*0.3);
+    m.tint=co; m.tintAmt=0.97; m.fill=polyp; m.vari=tip;
+    m.hi=smoothstep(0.85,0.99,polyp)*0.4; m.lo=(1.0-polyp)*0.3; m.bump=(polyp-0.5)*0.6; m.bumpDir=dir; m.emis=m.hi*0.1;
+  } else if (gMotif == 30) {  // granite: grey feldspar/quartz/mica speckle
+    vec4 gr = voro(q*(7.0*s)+gSeedOff);
+    vec3 base = mix(vec3(0.32,0.33,0.36), vec3(0.62,0.60,0.58), gr.z);
+    base = mix(base, vec3(0.78,0.72,0.66), smoothstep(0.75,0.95,gr.z)*0.6);
+    base = mix(base, vec3(0.08,0.08,0.10), step(0.92,gr.z)*0.8); // mica
+    base *= 0.75+0.45*fbm3(q*5.0*s-gSeedOff);
+    m.tint=base; m.tintAmt=0.97; m.fill=gr.z; m.vari=gr.z;
+    m.hi=step(0.92,gr.z)*0.8; m.lo=exp(-gr.w*8.0)*0.5; m.bump=(gr.z-0.5)*0.5; m.bumpDir=dir; m.emis=0.0;
+  }
+  else if (gMotif >= 31) {  // v17 dedicated materials (audit §3 formulas)
+    vec3 mq = (gMotif == 39) ? q : localP(36, pObj);
+    m.emis = 0.0; m.emisCol = vec3(0.0);  // emissive default gate: hi never glows
+    if (gMotif == 31) {  // tiger's eye: fibre bands, chatoyancy in shade()
+      vec3 A = normalize(vec3(0.0, 1.0, 0.15));
+      float u = dot(mq, A);
+      float band = 0.5 + 0.5 * sin(u * 26.0 + fbm3(mq * 3.0 + gSeedOff) * 4.0);
+      float fibre = 0.5 + 0.5 * sin(dot(mq, vec3(1.0, 0.0, 0.2)) * 90.0 + band * 6.0);
+      vec3 alb = mix(vec3(0.10, 0.045, 0.012), vec3(0.55, 0.30, 0.07), band);
+      alb = mix(alb, vec3(0.85, 0.55, 0.16), smoothstep(0.75, 0.98, band) * 0.6);
+      alb *= 0.82 + 0.36 * fibre;
+      m.tint = alb; m.tintAmt = 0.98; m.fill = band; m.vari = fibre;
+      m.hi = smoothstep(0.8, 0.98, band) * 0.5; m.lo = (1.0 - band) * 0.45;
+      m.bump = (fibre - 0.5) * 0.25; m.bumpDir = vec3(1.0, 0.0, 0.0);
+      m.roughMap = 0.10 + 0.06 * band; m.sssAmt = 0.0; m.filmNmField = 0.0;
+      m.anisoDir = A; m.anisoAmt = 0.9; m.coat = 0.55; m.transAmt = 0.0; m.metalAmt = 0.0;
+    } else if (gMotif == 32) {  // anodized Ti: oxide thickness field on opaque metal
+      float zone = fbm3(mq * 1.6 + gSeedOff);
+      float dNm = 90.0 + 150.0 * smoothstep(0.25, 0.85, zone);  // [90,240] nm voltage zones
+      float brush = 0.5 + 0.5 * sin(mq.y * 140.0 + fbm3(mq * 5.0) * 4.0);
+      m.tint = vec3(0.54, 0.50, 0.47) * (0.85 + 0.3 * brush); m.tintAmt = 0.98;
+      m.fill = zone; m.vari = brush; m.hi = brush * 0.4; m.lo = (1.0 - brush) * 0.25;
+      m.bump = (brush - 0.5) * 0.3; m.bumpDir = vec3(0.0, 1.0, 0.0);
+      m.filmNmField = dNm; m.filmAmt = 0.42; m.filmMetal = 1.0;  // oxide hue zones, not psychedelic
+      m.roughMap = clamp(0.24 + 0.08 * sin(mq.y * 140.0), 0.16, 0.34);
+      m.f0 = vec3(0.54, 0.50, 0.47); m.f0Amt = 1.0; m.metalAmt = 1.0;
+      m.anisoDir = vec3(0.0, 1.0, 0.0); m.anisoAmt = 0.7;
+      m.sssAmt = 0.0; m.transAmt = 0.0;  // metal: no transmission, no ribbons
+    } else if (gMotif == 33) {  // brushed steel: micro-grooves, linear F0, aniso
+      float streak = fbm3(vec3(mq.x * 2.0, mq.y * 40.0, mq.z * 2.0) + gSeedOff);
+      float brush = 0.5 + 0.5 * sin(mq.y * 180.0 + fbm3(mq * 6.0 + gSeedOff) * 3.0);
+      m.tint = vec3(0.56, 0.57, 0.58) * (0.88 + 0.24 * brush); m.tintAmt = 0.98;
+      m.fill = streak; m.vari = brush; m.hi = brush * 0.35; m.lo = (1.0 - brush) * 0.2;
+      m.bump = (brush - 0.5) * 0.35; m.bumpDir = vec3(0.0, 1.0, 0.0);
+      m.roughMap = clamp(0.25 + 0.05 * (streak - 0.5) * 2.0, 0.18, 0.32);
+      m.f0 = vec3(0.56, 0.57, 0.58); m.f0Amt = 1.0; m.metalAmt = 1.0;
+      m.anisoDir = vec3(0.0, 1.0, 0.0); m.anisoAmt = 0.85;
+      m.sssAmt = 0.0; m.filmNmField = 0.0; m.transAmt = 0.0;
+    } else if (gMotif == 34) {  // concrete: pits/aggregate, SSS exactly 0
+      float pit = smoothstep(0.72, 0.95, fbm3(mq * 7.0 + gSeedOff));
+      float grain = fbm3(mq * 22.0 - gSeedOff);
+      vec4 agg = voro(mq * 9.0 + gSeedOff);
+      vec3 alb = mix(vec3(0.30, 0.30, 0.31), vec3(0.48, 0.48, 0.49), fbm3(mq * 5.0 + gSeedOff));
+      alb = mix(alb, vec3(0.62, 0.58, 0.52), step(0.93, agg.z) * 0.7);  // aggregate flecks
+      alb *= 0.80 + 0.40 * grain; alb *= 1.0 - 0.45 * pit;
+      m.tint = alb; m.tintAmt = 0.98; m.fill = grain; m.vari = agg.z;
+      m.hi = step(0.93, agg.z) * 0.4; m.lo = pit * 0.7;
+      m.bump = -pit * 0.8 + (grain - 0.5) * 0.5; m.bumpDir = dir;
+      m.roughMap = clamp(0.86 + 0.09 * pit, 0.82, 0.96);
+      m.sssAmt = 0.0; m.filmNmField = 0.0; m.transAmt = 0.0; m.metalAmt = 0.0;
+      m.aoMul = 1.0 - 0.55 * pit;
+    } else if (gMotif == 35) {  // woodgrain: one ring field -> colour/rough/aniso
+      float rr = length(mq.xy - vec2(0.15, 0.0)) + 0.10 * fbm3(mq * 2.2 + gSeedOff);
+      float ring = fract(rr * 7.0);
+      float late = smoothstep(0.72, 0.95, ring);
+      float pore = 0.5 + 0.5 * sin(atan(mq.y, mq.x - 0.15) * 60.0 + rr * 20.0);
+      vec3 alb = mix(vec3(0.42, 0.26, 0.13), vec3(0.20, 0.11, 0.05), late);
+      alb *= 0.88 + 0.24 * pore;
+      m.tint = alb; m.tintAmt = 0.98; m.fill = ring; m.vari = late;
+      m.hi = (1.0 - late) * 0.3; m.lo = late * 0.55;
+      m.bump = -late * 0.6; m.bumpDir = vec3(-mq.y, mq.x - 0.15, 0.0) + vec3(1e-4);
+      m.roughMap = mix(0.55, 0.35, late);
+      m.anisoDir = normalize(vec3(-mq.y, mq.x - 0.15, 0.0) + vec3(1e-4, 0.0, 0.0));
+      m.anisoAmt = 0.6; m.sssAmt = 0.06; m.sssCol = vec3(1.0, 0.75, 0.5);
+      m.filmNmField = 0.0; m.transAmt = 0.0; m.metalAmt = 0.0; m.coat = 0.25;
+    } else if (gMotif == 36) {  // marble: polished, sparse veins, per-channel SSS
+      float vein = pow(1.0 - abs(sin(dot(mq, vec3(1.6, 0.7, 1.1)) * 3.0
+                     + fbm3(mq * 1.8 + gSeedOff) * 7.0)), 14.0);
+      float vein2 = pow(1.0 - abs(sin(dot(mq, vec3(-0.8, 1.9, 0.6)) * 4.5
+                      + fbm3(mq * 2.6 - gSeedOff) * 6.0)), 32.0);
+      vec3 alb = mix(vec3(0.92, 0.90, 0.85), vec3(0.30, 0.33, 0.38), clamp(vein + vein2 * 0.7, 0.0, 1.0));
+      alb *= 0.94 + 0.10 * fbm3(mq * 3.0 + gSeedOff);
+      m.tint = alb; m.tintAmt = 0.98; m.fill = vein; m.vari = vein2;
+      m.hi = 0.0; m.lo = vein * 0.4;  // veins darker, never glowing
+      m.bump = -vein * 0.2; m.bumpDir = dir;
+      m.roughMap = mix(0.15, 0.28, vein);
+      m.sssAmt = 0.55; m.sssCol = vec3(0.95, 0.82, 0.68);  // Jensen ld ratios in shade
+      m.filmNmField = 0.0; m.transAmt = 0.0; m.metalAmt = 0.0; m.coat = 0.5;
+    } else if (gMotif == 37) {  // bismuth: oxide d per hopper terrace, metal substrate
+      float sq = max(abs(mq.x), abs(mq.y));
+      float terr = clamp(floor(sq * 4.2), 0.0, 3.0);
+      float th = hash13(vec3(terr, floor(u_seed * 7.0), 1.0));
+      float dNm = 40.0 + 140.0 * th;  // [40,180] nm per terrace
+      m.tint = vec3(0.62, 0.60, 0.58) * (0.85 + 0.3 * th); m.tintAmt = 0.98;
+      m.fill = terr / 3.0; m.vari = th; m.hi = th * 0.4; m.lo = (1.0 - th) * 0.3;
+      m.bump = 0.0; m.bumpDir = vec3(0.0, 0.0, 1.0);  // flat facet normals from form
+      m.filmNmField = dNm; m.filmAmt = 0.58; m.filmMetal = 1.0;
+      m.roughMap = 0.12 + 0.10 * hash13(vec3(terr, floor(u_seed * 7.0), 2.0));
+      m.f0 = vec3(0.62, 0.60, 0.58); m.f0Amt = 1.0; m.metalAmt = 1.0;
+      m.sssAmt = 0.0; m.transAmt = 0.0;
+    } else if (gMotif == 38) {  // foil crinkle: F0 by world, facet rough, holo film field
+      vec4 fc = voro(mq * 3.4 + gSeedOff);
+      float crease = exp(-fc.w * 8.0);
+      vec3 f0 = vec3(1.00, 0.71, 0.29);              // gold 158
+      if (u_world > 181.5 && u_world < 182.5) f0 = vec3(0.55, 0.56, 0.58);  // chrome 182
+      if (u_world > 106.5 && u_world < 107.5) f0 = vec3(0.85, 0.86, 0.88);  // holo silver 107
+      m.tint = f0 * (0.82 + 0.36 * fc.z); m.tintAmt = 0.98;
+      m.fill = fc.z; m.vari = fc.z; m.hi = crease * 0.6; m.lo = crease * 0.35;
+      m.bump = (fc.z - 0.5) * 0.8; m.bumpDir = dir;
+      m.roughMap = clamp(0.22 + 0.20 * crease, 0.16, 0.45);
+      m.f0 = f0; m.f0Amt = 1.0; m.metalAmt = 1.0; m.sssAmt = 0.0; m.transAmt = 0.0;
+      if (u_world > 106.5 && u_world < 107.5) {
+        m.filmNmField = 180.0 + 320.0 * fc.z; m.filmAmt = 0.55; m.filmMetal = 1.0;
+      } else m.filmNmField = 0.0;
+      m.aoMul = 1.0 - 0.35 * crease;
+    } else if (gMotif == 39) {  // morpho/peacock: blue multilayer, never red (shade)
+      float row = fract(mq.y * 9.0 + abs(mq.x) * 2.0);
+      float scale = 0.5 + 0.5 * sin((abs(mq.x) * 14.0 - mq.y * 7.0) * 3.14159);
+      vec3 alb = mix(vec3(0.01, 0.03, 0.10), vec3(0.02, 0.10, 0.35), scale);
+      if (u_world > 169.5 && u_world < 170.5) {  // peacock zones
+        float eye = 1.0 - smoothstep(0.25, 0.55, length(vec2(abs(mq.x) - 0.55, mq.y - 0.30)));
+        alb = mix(alb, vec3(0.02, 0.30, 0.22), eye * 0.7);
+      }
+      m.tint = alb; m.tintAmt = 0.98; m.fill = scale; m.vari = row;
+      m.hi = scale * 0.5; m.lo = (1.0 - row) * 0.35;
+      m.bump = (row - 0.5) * 0.5; m.bumpDir = vec3(0.0, 1.0, 0.0);
+      m.roughMap = 0.25; m.sssAmt = 0.0; m.filmNmField = 0.0; m.transAmt = 0.0;
+      m.metalAmt = 0.0; m.anisoDir = vec3(0.0, 1.0, 0.0); m.anisoAmt = 0.55;
+    } else if (gMotif == 40) {  // bubble: drainage thickness field, black crown
+      float drain = smoothstep(0.9, -0.9, dir.y);
+      float dNm = 25.0 + 375.0 * drain * (0.6 + 0.4 * fbm3(mq * 2.4 + gSeedOff));
+      m.tint = vec3(0.10, 0.14, 0.20); m.tintAmt = 0.98; m.fill = drain; m.vari = dNm / 400.0;
+      m.hi = 0.0; m.lo = 0.0; m.bump = 0.0; m.bumpDir = dir;
+      m.roughMap = 0.02; m.sssAmt = 0.0; m.metalAmt = 0.0;
+      m.filmNmField = dNm; m.filmAmt = 1.45; m.filmMetal = 0.0;  // soap film: +pi correct
+      m.transAmt = 0.35;  // see-through membrane; film must survive the mix
+    } else if (gMotif == 41) {  // moonstone: milky feldspar, blue schiller in shade
+      float billow = fbm3(mq * 1.5 + gSeedOff);
+      vec3 alb = mix(vec3(0.88, 0.90, 0.94), vec3(0.62, 0.74, 0.96), billow);
+      m.tint = alb; m.tintAmt = 0.98; m.fill = billow; m.vari = billow;
+      m.hi = smoothstep(0.6, 0.9, billow) * 0.4; m.lo = (1.0 - billow) * 0.15;
+      m.bump = (billow - 0.5) * 0.12; m.bumpDir = dir;
+      m.roughMap = 0.12; m.sssAmt = 0.25; m.sssCol = vec3(0.75, 0.85, 1.0);
+      m.filmNmField = 0.0; m.transAmt = 0.0; m.metalAmt = 0.0; m.coat = 0.45;
+    }
   }
   m.hi = clamp(m.hi, 0.0, 1.0);
   m.lo = clamp(m.lo, 0.0, 1.0);
@@ -1996,9 +2377,11 @@ vec3 shade(vec3 ro, vec3 rd, float dist, vec2 ndc, vec3 bg) {
       opalCol = clamp(mix(vec3(oLum), opalCol, 1.38), 0.0, 1.25);
       albedo = mix(albedo, opalCol, mStr * 0.96);
     }
+    if (gMotif >= 19) albedo = mix(albedo, mot.tint, clamp(mStr*1.2,0.0,1.0) * mot.tintAmt);
     albedo *= 1.0 - mot.lo * 0.38 * mStr;
-    albedo = mix(albedo, cHue, mot.hi * 0.45 * mStr);
-    emis += (mot.hi * 0.50 + mot.emis) * mStr;
+    if (gMotif < 19) albedo = mix(albedo, cHue, mot.hi * 0.45 * mStr);
+    emis += ((gMotif>=19?mot.hi*0.12:mot.hi*0.50) + mot.emis) * mStr;
+    if (gMotif >= 31) emis = 0.0;  // v17 emissive default gate: hi never glows
   }
   // Deformation shading cues (geometry does the rest via normals):
   // fracture seams darken and glow in palette C, bloom flushes toward
@@ -2073,7 +2456,35 @@ vec3 shade(vec3 ro, vec3 rd, float dist, vec2 ndc, vec3 bg) {
     sss = max(sss, 0.68); rough = min(rough, 0.20);
     filmStr = max(filmStr, 0.48); glintAmt = max(glintAmt, 0.35);
   }
-  if (gOptChar == 0 && metal < 0.30)       // matte stays matte
+  if (gMotif == 19) { rough = min(rough,0.28); filmStr = 0.0; gratStr=0.0; disp = 0.0; trans = 0.0; glintAmt = max(glintAmt,0.4); } // no spectral rim: schiller is lamellar, not dispersion
+  if (gMotif == 20) { rough = min(rough,0.22); filmStr = max(filmStr,0.65); sss = max(sss,0.35); }
+  if (gMotif == 21) { rough = clamp(rough,0.18,0.42); filmStr = 0.0; gratStr = 0.0; disp = 0.0; sss = max(sss,0.25); }
+  if (gMotif == 22) { rough = max(rough,0.92); filmStr = 0.0; gratStr = 0.0; glintAmt = 0.0; metal = 0.0; disp = 0.0; sss = max(sss,0.55); }
+  if (gMotif == 23) { rough = min(rough,0.18); filmStr = max(filmStr,0.5); sss = max(sss,0.4); disp = min(disp,0.15); }
+  if (gMotif == 24) { rough = max(rough,0.85); filmStr = 0.0; gratStr = 0.0; disp = 0.0; metal = 0.0; glintAmt = 0.0; }
+  if (gMotif == 25) { rough = min(rough,0.12); filmStr = 0.0; gratStr = 0.0; disp = min(disp,0.2); }
+  if (gMotif == 26) { metal = max(metal,0.95); rough = clamp(rough,0.08,0.3); filmStr = 0.0; gratStr = 0.0; disp = 0.0; }
+  if (gMotif == 27) { rough = max(rough,0.8); filmStr = 0.0; gratStr = 0.0; disp = 0.0; metal = 0.0; sss = max(sss,0.45); }
+  if (gMotif == 28) { rough = max(rough,0.75); filmStr = 0.0; gratStr = 0.0; disp = 0.0; metal = 0.0; sss = max(sss,0.6); }
+  if (gMotif == 29) { rough = clamp(rough,0.35,0.65); filmStr = 0.0; gratStr = 0.0; disp = 0.0; metal = 0.0; sss = max(sss,0.35); }
+  if (gMotif == 30) { rough = clamp(rough,0.45,0.75); filmStr = 0.0; gratStr = 0.0; disp = 0.0; metal = 0.0; glintAmt = max(glintAmt,0.5); }
+  if (gMotif == 26) { glintAmt = 0.0; }  // silver: aniso sheen, no white glints
+  // v17 engine fields override legacy scalars where authored.
+  if (mot.roughMap >= 0.0) rough = clamp(mot.roughMap, 0.02, 1.0);
+  if (mot.sssAmt >= 0.0) sss = clamp(mot.sssAmt, 0.0, 1.0);
+  if (mot.metalAmt >= 0.0) metal = clamp(mot.metalAmt, 0.0, 1.0);
+  if (mot.transAmt >= 0.0) trans = clamp(mot.transAmt, 0.0, 1.0);
+  if (mot.filmNmField >= 0.0) {
+    filmNm = mot.filmNmField;
+    filmStr = mot.filmAmt * (1.0 - rough * 0.35);
+    if (gMotif == 40) filmStr *= smoothstep(25.0, 45.0, filmNm);  // black-film crown
+  }
+  if (gMotif >= 31) {  // one structural mechanism, no stacked rainbow
+    gratStr = 0.0; disp = 0.0; glintAmt = 0.0;
+    if (mot.filmNmField == 0.0) filmStr = 0.0;
+  }
+  if (metal > 0.5) trans = 0.0;  // transmission=0 for metals, always
+  if (gOptChar == 0 && metal < 0.30 && gMotif < 31)  // matte stays matte (dedicated polished exempt)
     rough = max(rough, 0.45);
   // Ripple/vortex excite existing optical layers only — a zero stays
   // zero, so deformation never paints rainbow onto a matte world.
@@ -2094,7 +2505,7 @@ vec3 shade(vec3 ro, vec3 rd, float dist, vec2 ndc, vec3 bg) {
   // Generic etching fades under a strong motif so identity leads.
   float detailAmt = mix(detailOf(u_form), detailOf(u_formB), gMorph)
                   * (1.0 - 0.68 * mStr * (gMotif != 0 ? 1.0 : 0.35))
-                  * (gMotif == 18 ? 0.12 : 1.0);  // no etched grooves on opal
+                  * (gMotif >= 18 ? 0.12 : 1.0);  // no etched grooves on opal
   float etchF = fbm3(pObj * mix(2.6, 4.4, vPick(148.0)) + gSeedOff);
   vec3 etchDir = normalize(vec3(mix(-1.0, 1.0, gVar.x),
                                 mix(0.25, 0.85, gVar.y),
@@ -2143,11 +2554,12 @@ vec3 shade(vec3 ro, vec3 rd, float dist, vec2 ndc, vec3 bg) {
   float ao = gTunnel ? 0.82 : calcAO(p, n);
   // Lows deepen occlusion: shadow/AO depth rides the bass.
   shadow = pow(shadow, 0.8 + 0.5 * gLow);
-  ao = pow(ao, 0.85 + 0.45 * gLow);
+  ao = pow(ao, 0.85 + 0.45 * gLow) * clamp(mot.aoMul, 0.0, 1.0);
 
   // Schlick Fresnel with F0 from IOR; metalness tints F0 by albedo.
   float f0d = (ior - 1.0) / (ior + 1.0);
   vec3 F0 = mix(vec3(f0d * f0d), albedo, metal);
+  if (mot.f0Amt > 0.0) F0 = mix(F0, mot.f0, clamp(mot.f0Amt, 0.0, 1.0));  // linear F0
   vec3 F = F0 + (1.0 - F0) * pow(1.0 - VoH, 5.0);
   float Fview = clamp(F0.g + (1.0 - F0.g) * pow(1.0 - NoV, 5.0), 0.0, 1.0);
 
@@ -2156,6 +2568,20 @@ vec3 shade(vec3 ro, vec3 rd, float dist, vec2 ndc, vec3 bg) {
   float alpha2 = alpha * alpha;
   float denom = NoH * NoH * (alpha2 - 1.0) + 1.0;
   float D = alpha2 / max(PI * denom * denom, 1e-6);
+  if (mot.anisoAmt > 0.003) {  // anisotropic GGX in authored tangent frame
+    vec3 aT = mot.anisoDir - nSh * dot(mot.anisoDir, nSh);
+    float aTl = length(aT);
+    aT = aTl > 1e-3 ? aT / max(aTl, 1e-4) : normalize(cross(nSh, vec3(0.0, 1.0, 0.0)) + vec3(1e-4));
+    vec3 aB = cross(nSh, aT);
+    float aAmt = clamp(mot.anisoAmt, 0.0, 0.95);
+    float alphaT = max(alpha * (1.0 - 0.75 * aAmt), 0.004);
+    float alphaB = max(alpha / max(1.0 - 0.75 * aAmt, 0.25), 0.004);
+    float hT = dot(H, aT) / alphaT;
+    float hB = dot(H, aB) / alphaB;
+    float aDen = hT * hT + hB * hB + NoH * NoH;
+    D = 1.0 / max(PI * alphaT * alphaB * aDen * aDen, 1e-6);
+    D = min(D, 400.0);  // bounded highlight
+  }
   float kG = alpha * 0.5;
   float G1v = NoV / max(NoV * (1.0 - kG) + kG, 1e-5);
   float G1l = NoL / max(NoL * (1.0 - kG) + kG, 1e-5);
@@ -2182,27 +2608,67 @@ vec3 shade(vec3 ro, vec3 rd, float dist, vec2 ndc, vec3 bg) {
            * ((gOptChar == 0 && metal < 0.30) ? 0.55 : 1.0);  // matte
 
   vec3 col = (diffuse + spec) * lightCol + ambient + env;
+  if (mot.sheenAmt > 0.003)  // Charlie-approx rim sheen (not SSS body-glow)
+    col += mot.sheenCol * pow(1.0 - NoV, 3.0) * mot.sheenAmt
+         * (0.25 + 0.75 * NoL) * shadow * lightCol;
+  if (mot.coat > 0.003)  // clearcoat approx: tight lobe over base
+    col += vec3(1.0) * pow(NoH, 180.0) * mot.coat * (0.25 + 0.75 * Fview)
+         * NoL * shadow * lightCol;
+  if (gMotif == 31) {  // Kajiya-Kay chatoyant band across fibres, travels on orbit
+    vec3 fA = normalize(vec3(0.0, 1.0, 0.15));
+    vec3 fT = cross(fA, nSh);
+    float fTl = length(fT);
+    fT = fTl > 1e-3 ? fT / max(fTl, 1e-4) : vec3(1.0, 0.0, 0.0);
+    vec3 fTs = normalize(fT + 0.06 * nSh);
+    float sinTH = sqrt(max(0.0, 1.0 - dot(fTs, H) * dot(fTs, H)));
+    col += vec3(1.0, 0.75, 0.40) * pow(sinTH, 90.0)
+         * (0.55 + 0.45 * mot.fill) * 1.35 * NoL * shadow * lightCol;
+  }
+  if (gMotif == 39) {  // morpho multilayer: peak 460nm blue->violet, never red
+    float sinI = sqrt(max(1.0 - NoV * NoV, 0.0));
+    float lam0 = 460.0 * sqrt(max(0.0, 1.0 - (sinI / 1.56) * (sinI / 1.56)));
+    vec3 lam = vec3(650.0, 530.0, 450.0);
+    vec3 Rr = exp(-pow((lam - lam0) / 55.0, vec3(2.0)));
+    Rr.r = min(Rr.r, 0.001);  // never-red gate at any tilt
+    col += Rr * 0.85 * sqrt(Fview) * (0.35 + 0.65 * NoL * shadow)
+         * (0.55 + 0.45 * mot.fill);
+  }
+  if (gMotif == 41) {  // moonstone adularescence: blue billow under surface
+    float schiller = pow(clamp(dot(reflect(-L, nSh), V), 0.0, 1.0), 3.0)
+                   * smoothstep(0.30, 0.75, mot.fill);
+    col += vec3(0.35, 0.55, 1.0) * schiller * 0.95 * shadow;
+  }
   if (gTunnel) col += albedo * pow(NoV, 1.5) * vec3(0.16, 0.19, 0.26);
 
   // SSS backlight translucency: looking through the body toward the light.
   float through = pow(clamp(dot(rd, L), 0.0, 1.0), 3.0);
-  col += albedo * lightCol * through * sss
-       * (0.55 + 0.90 * (1.0 - NoV)) * ao;
+  if (gMotif == 36) {  // marble Jensen ld 8.5/5.6/4.0 (x0.1), chord-dependent
+    float chordM = 1.45 * pow(NoV, 0.65);
+    vec3 sssExp = exp(-chordM / vec3(0.85, 0.56, 0.40));
+    col += sssExp * mot.sssCol * lightCol * through * 0.55
+         * (0.55 + 0.90 * (1.0 - NoV)) * ao;
+  } else {
+    vec3 sssTint = mot.sssAmt >= 0.0 ? mot.sssCol : albedo;
+    col += sssTint * lightCol * through * sss
+         * (0.55 + 0.90 * (1.0 - NoV)) * ao;
+  }
 
   // Thin-film interference with Bragg-Snell angle shift.
   // Phase = 4*pi*n_film*d*cos(theta_t)/lambda (+ pi flip at first surface);
   // cos(theta_t) from Snell: sin(theta_t) = sin(theta_i)/n_film.
-  if (filmNm > 1.0) {
-    float nFilm = 1.38;
+  if (filmNm > 1.0 && filmStr > 0.003) {
+    float nFilm = mot.filmMetal > 0.5 ? 2.3 : (gMotif == 40 ? 1.33 : 1.38);
     float sinI = sqrt(max(1.0 - NoV * NoV, 0.0));
     float cosT = sqrt(max(1.0 - (sinI / nFilm) * (sinI / nFilm), 0.0));
     vec3 lambda = vec3(650.0, 530.0, 450.0);
     vec3 phase = 4.0 * PI * nFilm * filmNm * cosT / lambda;
-    vec3 film = 0.5 + 0.5 * cos(phase + PI);
+    // oxide-on-metal: no dielectric pi flip; soap/dielectric: +pi
+    vec3 film = 0.5 + 0.5 * cos(phase + (mot.filmMetal > 0.5 ? 0.0 : PI));
     // Centre the interference term so bands read as colour shift, not
     // grey wash; sqrt(Fview) keeps it visible face-on on dielectrics.
+    float filmCap = mot.filmMetal > 0.5 ? 0.55 : 1.0;  // oxide amplitude cap
     col += (film * 1.18 - 0.30) * mix(0.20, 1.0, sqrt(Fview))
-         * (0.35 + 0.65 * NoL * shadow) * filmStr;
+         * (0.35 + 0.65 * NoL * shadow) * filmStr * filmCap;
   }
 
   // Grating diffraction tint: order colour sweeps with view angle;
@@ -2245,7 +2711,7 @@ vec3 shade(vec3 ro, vec3 rd, float dist, vec2 ndc, vec3 bg) {
   // sampled along the refracted ray (analytic stand-in for inner geometry).
   float marbleW = (u_form == 27) ? (1.0 - gMorph)
                 : (u_formB == 27) ? gMorph : 0.0;
-  if (marbleW > 0.003) {
+  if (marbleW > 0.003 && gMotif < 31) {  // no inner ribbons on dedicated metals/bubble
     vec3 refr = refract(rd, n, 1.0 / max(ior, 1.01));
     float swirl = atan(refr.y, refr.x) * 3.0 + refr.z * 4.0
                 + sin(gTime * 0.6 + length(pObj.xy) * 5.0) * 1.6;
@@ -2274,8 +2740,10 @@ vec3 shade(vec3 ro, vec3 rd, float dist, vec2 ndc, vec3 bg) {
   col += albedo * emis * (gTunnel
       ? 0.34 * (0.80 + 0.25 * gHigh) * (0.55 + 0.45 * u_glow)
       : (0.22 + 0.55 * u_glow) * (0.7 + 0.5 * gHigh));
-  col += u_colB * rim * u_glow * (gTunnel ? 0.07 : 0.35);
-  col += u_colC * rim * etchLine * detailAmt * 0.26;  // etched rim detail
+  col += mot.emisCol * mStr;  // authored emissive only, default 0
+  col += (gMotif >= 19 ? albedo : u_colB) * rim * u_glow
+       * (gTunnel ? 0.07 : (gMotif >= 31 ? 0.10 : 0.35));
+  col += (gMotif >= 19 ? albedo : u_colC) * rim * etchLine * detailAmt * 0.26;  // etched rim detail
   col += cHue * fracMask * clamp(dAmt, 0.0, 1.0) * 0.50;  // fracture seams
 
   // Depth fog toward the backdrop (tunnel fogs to the vanishing glow).
@@ -2333,8 +2801,8 @@ void main() {
   // Identity + deformation state. All zero-safe: unset uniforms give
   // motif 0 at strength 0, matte character, texture scale 1, neutral
   // response and no deformation.
-  gMotif = int(clamp(floor(u_identity.x + 0.5), 0.0, 18.0));
-  if (gMotif == 18) gMorph = 0.0;  // opal stays a polished cabochon, no voronoi-shell morph
+  gMotif = int(clamp(floor(u_identity.x + 0.5), 0.0, 41.0));
+  if (gMotif >= 18) gMorph = 0.0;  // benchmark identity worlds stay their form  // opal stays a polished cabochon, no voronoi-shell morph
   gMotifStr = clamp(u_identity.y, 0.0, 1.0);
   gOptChar = int(clamp(floor(u_identity.z + 0.5), 0.0, 6.0));
   gTexScale = u_identity.w <= 0.01 ? 1.0
@@ -2420,7 +2888,7 @@ void main() {
   } else {
     float yaw = u_orbit.x;
     float pitch = clamp(u_orbit.y, -1.25, 1.25);
-    float dist = 3.55 / zoom * mix(frameOf(u_form), frameOf(u_formB), gMorph);
+    float dist = 3.55 / max(zoom, 0.2) * mix(frameOf(u_form), frameOf(u_formB), gMorph);
     ro = dist * vec3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch));
     vec3 fwd = normalize(-ro);
     vec3 right = normalize(cross(fwd, vec3(0.0, 1.0, 0.0)));
@@ -2456,7 +2924,7 @@ void main() {
     // Step safety < 1: displaced/folded/heightfield fields underestimate
     // true distance in places; morphing fields need the most care.
     float safety = gTunnel ? 0.62 : (gMorph > 0.003 && gMorph < 0.997)
-                 ? 0.58 : 0.80;
+                 ? 0.58 : ((gMotif==21 || gMotif==37 || gMotif==38) ? 0.62 : 0.80); // stepped/crinkle Lipschitz
     // Fracture grooves / kaleido fold seams are the least Lipschitz
     // fields here; march them more carefully while the wave passes.
     if ((gDeformMode == 4 || gDeformMode == 6) && gDeformAmt > 0.003)
@@ -2477,8 +2945,8 @@ void main() {
     if (hitT > 0.0) {
       col = shade(ro, rd, hitT, camSuv, bg);
     }
-    col += u_colB * clamp(halo, 0.0, 0.55) * (0.25 + 0.75 * u_glow)
-         * (gTunnel ? 0.020 : 0.10);
+    col += (gMotif >= 19 ? vec3(0.30,0.42,0.55) : u_colB) * clamp(halo, 0.0, 0.55) * (0.25 + 0.75 * u_glow)
+         * (gTunnel ? 0.020 : (gMotif >= 31 ? 0.025 : (gMotif >= 19 ? 0.05 : 0.10)));
     if (gTunnel && hitT < 0.0) col = bg;  // vanishing point stays bright
   }
 
