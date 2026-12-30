@@ -121,7 +121,7 @@ def render_frames(a, sources, defines):
         fcntl.flock(lock, fcntl.LOCK_EX)
         check_frame_cache(out, manifest)
         r = R(a.w, a.h, sources, tile=64)
-        n = int(round(LOOP_T * a.fps)); end = n if a.end < 0 else a.end
+        n = int(round(LOOP_T * a.fps)); end = n if a.end < 0 else min(a.end, n)
         t0 = time.time()
         for f in range(a.start, end):
             fn = out / f"f{f:05d}.png"

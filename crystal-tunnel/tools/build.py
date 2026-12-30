@@ -23,7 +23,7 @@ def main():
     rendered = template.encode("utf-8")
     if args.check:
         if not output.exists() or output.read_bytes() != rendered:
-            parser.exit(1, "index.html is stale. Run python3 crystal-tunnel/tools/build.py.\n")
+            parser.exit(1, "index.html is stale. Run python3 tools/build.py.\n")
         print("index.html matches the template and shaders")
     else:
         output.write_bytes(rendered)

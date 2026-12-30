@@ -19,13 +19,17 @@ while True:
     if first is None: first = cur
     else: steps.append(float(np.abs(cur - prev).mean()))
     prev = cur; k += 1
-pr.wait()
+if pr.wait() != 0:
+    sys.exit(f"ffmpeg failed to decode {src} (exit {pr.returncode})")
+if k < 2:
+    sys.exit(f"seam check needs at least 2 decoded frames, got {k} from {src}")
 n = k
 wrap = float(np.abs(prev - first).mean())
+mean_step = float(np.mean(steps))
 res = {"frames": n, "fps": fps, "duration_s": n / fps, "wrap_step_last_to_first": wrap,
-       "consecutive_step_mean": float(np.mean(steps)), "consecutive_step_min": float(np.min(steps)),
+       "consecutive_step_mean": mean_step, "consecutive_step_min": float(np.min(steps)),
        "consecutive_step_max": float(np.max(steps)),
-       "wrap_step_ratio_to_mean": wrap / float(np.mean(steps)),
+       "wrap_step_ratio_to_mean": wrap / mean_step if mean_step > 0 else None,
        "first_step_0_to_1": steps[0], "last_step_n-2_to_n-1": steps[-1]}
 print(json.dumps(res, indent=1))
 half = 1.5

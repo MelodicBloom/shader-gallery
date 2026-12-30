@@ -255,18 +255,18 @@ vec3 env(vec3 d, float blur){
     float k = az * 14.0 / TAU, id = floor(k), fk = abs(fract(k) - 0.5);
     float hs = hash12(vec2(id, 3.7));
     float wdt = 0.06 + 0.12 * hs, e0 = 0.42 + 0.30 * hs;
-    float strip = smoothstep(wdt + aw*2.0, wdt - aw, fk) * smoothstep(aw, -aw, abs(el - e0 - 0.22) - 0.22);
+    float strip = (1.0 - smoothstep(wdt - aw, wdt + aw*2.0, fk)) * (1.0 - smoothstep(-aw, aw, abs(el - e0 - 0.22) - 0.22));
     vec3 sc = mix(vec3(1.0, 0.97, 0.94), mix(vec3(0.55, 0.85, 1.25), vec3(1.0, 0.70, 1.20), step(0.5, hs)), 0.35 * step(0.35, hs));
     c += sc * strip * (6.0 + 14.0 * hs * hs);
     float k2 = (az + 0.17) * 5.0 / TAU, id2 = floor(k2), f2 = abs(fract(k2) - 0.5);
     float h2 = hash12(vec2(id2, 9.1));
-    float ov = smoothstep(0.42 + aw, 0.40 - aw, f2) * smoothstep(aw, -aw, abs(el - 1.24) - 0.22);
+    float ov = (1.0 - smoothstep(0.40 - aw, 0.42 + aw, f2)) * (1.0 - smoothstep(-aw, aw, abs(el - 1.24) - 0.22));
     c += mix(vec3(0.85, 0.92, 1.15), vec3(1.0, 0.85, 1.1), h2) * ov * (0.35 + 0.65 * smoothstep(1.02, 1.46, el)) * (0.6 + 2.0 * h2);
-    float b1 = smoothstep(aw, -aw, abs(az - 0.25) - 0.30) * smoothstep(aw, -aw, abs(el - 0.95) - 0.16);
+    float b1 = (1.0 - smoothstep(-aw, aw, abs(az - 0.25) - 0.30)) * (1.0 - smoothstep(-aw, aw, abs(el - 0.95) - 0.16));
     c += vec3(1.0, 0.98, 0.97) * 2.0 * b1;
-    c += vec3(0.85, 0.85, 1.25) * 4.0 * smoothstep(aw, -aw, abs(el - 1.22) - 0.018);
+    c += vec3(0.85, 0.85, 1.25) * 4.0 * (1.0 - smoothstep(-aw, aw, abs(el - 1.22) - 0.018));
     // core-side: hot cyan
-    c += vec3(0.20, 0.75, 1.60) * 3.0 * smoothstep(0.3, 0.0, abs(az - PI) - 0.55) * smoothstep(0.25, 0.0, abs(el - 0.30) - 0.14);
+    c += vec3(0.20, 0.75, 1.60) * 3.0 * (1.0 - smoothstep(0.0, 0.3, abs(az - PI) - 0.55)) * (1.0 - smoothstep(0.0, 0.25, abs(el - 0.30) - 0.14));
     return c;
 }
 
@@ -308,7 +308,7 @@ vec3 caustics(vec3 p){
     vec3 c;
     for (int i = 0; i < 3; i++){
         float rr = r * (1.0 + 0.06 * (float(i) - 1.0));
-        float web = pow(1.0 - abs(f1 - f2), 10.0) * smoothstep(1.2, 0.3, rr) + 0.9 * exp(-40.0 * rr * rr);
+        float web = pow(1.0 - abs(f1 - f2), 10.0) * (1.0 - smoothstep(0.3, 1.2, rr)) + 0.9 * exp(-40.0 * rr * rr);
         c[i] = web;
     }
     return c * 1.6;
@@ -343,7 +343,7 @@ vec4 core(vec2 p){
     col += vec3(0.5, 0.95, 1.4) * 0.6 * pow(st, 10.0);
     col *= (0.88 + 0.12 * cos(TAU * gPhase * 4.0)) * 1.1;
     float aaw = 1.5 * (1.0 / iResolution.y) / RC;
-    return vec4(col, smoothstep(1.0, 1.0 - aaw, x));
+    return vec4(col, 1.0 - smoothstep(1.0 - aaw, 1.0, x));
 }
 
 // --------------------------------------------------------- shading
