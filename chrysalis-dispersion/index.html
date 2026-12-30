@@ -1,0 +1,465 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chrysalis Dispersion — Jennipher Laura</title>
+<meta name="description" content="A mandala lens that splits white light. Drag to pull the glass, scroll to change what it is made of.">
+<style>
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#07060d;color:#f4eefc;font-family:Georgia,'Times New Roman',serif;overflow-x:hidden}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:pan-y;cursor:grab}#gl:active{cursor:grabbing}
+main{position:relative;z-index:2;pointer-events:none}
+section{min-height:100svh;display:flex;flex-direction:column;justify-content:center;padding:8vh 6vw;max-width:560px;text-shadow:0 2px 24px #000}
+h1{font-size:clamp(3rem,9vw,6.5rem);line-height:.9;margin:0 0 1rem;font-weight:400}h2{font-size:clamp(2.2rem,6vw,4rem);margin:0 0 .6rem;font-weight:400}
+p{font-size:1.12rem;line-height:1.65;color:#e8def5}.eyebrow{letter-spacing:.28em;text-transform:uppercase;font:700 .72rem system-ui;color:#f0b7d8}
+.meta{font:600 .9rem system-ui;color:#bfe8ff}.hint{font:600 .85rem system-ui;color:#fff;background:#ffffff18;border:1px solid #ffffff33;border-radius:999px;padding:.6rem 1rem;width:max-content;backdrop-filter:blur(8px)}
+.card{pointer-events:auto;background:#0d0a18cc;border:1px solid #ffffff2a;border-radius:20px;padding:1.2rem;backdrop-filter:blur(12px)}
+label{display:block;font:600 .85rem system-ui;margin:1rem 0 .3rem}input{width:100%;accent-color:#e879c6}
+a{color:#ffd6ef;pointer-events:auto}footer{padding:4rem 6vw;font:600 .85rem system-ui;color:#cfc4e6}
+@media(max-width:700px){section{justify-content:flex-end;padding-bottom:10vh;max-width:none}h1{font-size:3.4rem}}
+</style></head><body>
+<canvas id="gl" aria-label="Interactive 3D optical glass splitting light over a Chrysalis mandala"></canvas>
+<main>
+<section data-ior="1.50" data-abbe="38" data-shape="0"><div class="eyebrow">Chrysalis · Live optics</div><h1>Dispersion</h1>
+<p>White light travels as a chorus. A curved, clear surface slows each colour by a different amount — so at the edge of the glass, the chorus separates.</p>
+<p class="hint">Drag sideways to pull the lens · Scroll up/down to change its material</p></section>
+
+<section data-ior="1.333" data-abbe="55.7" data-shape="0"><h2>Water</h2><p class="meta">Refractive index 1.333 · Abbe number 55.7</p>
+<p>A rainbow is this same parting at weather scale. Raindrops return red and violet at slightly different angles, painting separate rings across the sky.</p></section>
+
+<section data-ior="1.517" data-abbe="64.2" data-shape="1"><h2>Crown glass</h2><p class="meta">N-BK7 · Index 1.517 · Abbe 64.2</p>
+<p>The quiet glass of lenses. A high Abbe number keeps colours close, so cameras and spectacles can hold a sharp edge.</p></section>
+
+<section data-ior="1.785" data-abbe="25.7" data-shape="2"><h2>Dense flint</h2><p class="meta">N-SF11 · Index 1.785 · Abbe 25.7</p>
+<p>Heavy oxides bend light hard and spread it wide. Paired with crown glass, its colour error can cancel the crown's — a partnership telescopes have used for centuries.</p></section>
+
+<section data-ior="2.417" data-abbe="55" data-shape="3"><h2>Diamond</h2><p class="meta">Index 2.417 · Abbe about 55</p>
+<p>Its fire comes from steep facets and a very high index. Light bounces inside until it escapes at an angle where tiny index differences become broad colour.</p></section>
+
+<section data-ior="1.544" data-abbe="69.9" data-shape="4"><h2>Rock crystal</h2><p class="meta">Quartz · Index 1.544 · Abbe 69.9</p>
+<p>Clear quartz barely spreads colour alone; the cut does the work. Many small facets catch light in turn as the piece moves, flashing one group after another.</p></section>
+
+<section id="custom" data-custom="1" data-shape="1"><h2>Make your own</h2><div class="card">
+<p>Most clear materials sit between index 1.3–2.4 and Abbe 20–90. Lower Abbe, wider rainbow.</p>
+<label>Refractive index <span id="iorVal">1.620</span></label><input id="ior" type="range" min="1.3" max="2.4" step="0.001" value="1.62">
+<label>Abbe number <span id="abbeVal">30.0</span></label><input id="abbe" type="range" min="20" max="90" step="0.1" value="30">
+<p class="meta" id="derived"></p></div></section>
+
+<section data-ior="1.785" data-abbe="25.7" data-shape="2"><h2>How this is drawn</h2>
+<p>No photographs, no 3D model. One WebGL2 fragment shader ray-marches five architectural glass forms over a procedural Chrysalis mandala, tracing Snell refraction, internal reflection, and Cauchy dispersion at seven wavelengths (amplified 3×).</p>
+<p>By Jennipher Laura · <a href="https://www.instagram.com/jennipher.laura/">@jennipher.laura</a> · <a href="mailto:qt.314wink@gmail.com">qt.314wink@gmail.com</a></p></section>
+<footer>Chrysalis Dispersion — drag, scroll, split the light.</footer>
+</main>
+<script>
+const c = document.getElementById('gl');
+const gl = c.getContext('webgl2', { antialias: false, powerPreference: 'high-performance' });
+if (!gl) { alert('WebGL2 is required to render the 3D optical shader.'); }
+
+
+const vs = `#version 300 es
+in vec2 p;
+void main() { gl_Position = vec4(p, 0.0, 1.0); }`;
+
+const fs = `#version 300 es
+precision highp float;
+out vec4 fragColor;
+
+uniform vec2 R;
+uniform float T, IOR, ABBE, SHAPE, PULL_ACTIVE;
+uniform vec2 PULL;
+
+const float PI = 3.14159265;
+const float WALL_Z = -1.45;
+
+float hash(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+mat2 rot(float a) {
+  float s = sin(a), c = cos(a);
+  return mat2(c, -s, s, c);
+}
+
+// Polynomial smooth-minimum for liquid droplet necking & merging
+float smin(float a, float b, float k) {
+  float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+  return mix(b, a, h) - k * h * (1.0 - h);
+}
+
+// --- Original Chrysalis Mandala (preserved on the 3D optical back-plane) ---
+vec3 mandala(vec2 p) {
+  float r = length(p), a = atan(p.y, p.x);
+  float petals = 0.5 + 0.5 * cos(a * 12.0 + sin(r * 7.0 - T * 0.35) * 1.4);
+  float rings = 0.5 + 0.5 * cos(r * 34.0 - T * 0.7 + petals * 3.0);
+  float lace = smoothstep(0.75, 0.98, petals) * smoothstep(0.4, 0.9, rings);
+  vec3 deep = vec3(0.05, 0.02, 0.12);
+  vec3 teal = vec3(0.02, 0.45, 0.48);
+  vec3 gold = vec3(0.95, 0.62, 0.18);
+  vec3 pink = vec3(0.90, 0.25, 0.62);
+  vec3 col = mix(deep, teal, smoothstep(1.2, 0.1, r));
+  col = mix(col, pink, lace * 0.75);
+  col = mix(col, gold, pow(rings, 6.0) * 0.55 * smoothstep(1.0, 0.2, r));
+  col += vec3(0.9, 0.75, 1.0) * pow(max(0.0, 1.0 - r * 1.7), 3.0) * 0.35;
+  return col;
+}
+
+// --- 5 Architectural 3D Glass SDF Primitives ---
+
+// 0: Surface-tension liquid drop
+float sdDrop(vec3 p) {
+  p.y += 0.08;
+  float h = clamp((p.y + 0.45) / 1.05, 0.0, 1.0);
+  float r = mix(0.46, 0.04, pow(h, 1.35)) * sin(acos(clamp(p.y / 0.62, -1.0, 1.0)));
+  return length(vec2(length(p.xz), max(abs(p.y - 0.05) - 0.55, 0.0))) - max(r, 0.05);
+}
+
+// 1: Precision biconvex optical lens (Crown glass N-BK7)
+float sdLens(vec3 p) {
+  p.xy *= rot(0.15);
+  p.yz *= rot(0.28);
+  float R_curv = 1.15;
+  float d1 = length(p - vec3(0.0, 0.0, -0.88)) - R_curv;
+  float d2 = length(p - vec3(0.0, 0.0,  0.88)) - R_curv;
+  float rim = length(p.xy) - 0.64;
+  return max(max(d1, d2), rim) - 0.012;
+}
+
+// 2: Equilateral optical triangular prism (Dense flint N-SF11)
+float sdPrism(vec3 p) {
+  p.xz *= rot(0.42 + sin(T * 0.25) * 0.12);
+  p.xy *= rot(-0.18);
+  vec3 q = abs(p);
+  float tri = max(q.z - 0.52, max(q.x * 0.866025 + p.y * 0.5, -p.y) - 0.36);
+  return tri - 0.018;
+}
+
+// 3: Brilliant-cut diamond (Crown table, bezel facets, girdle, steep pavilion)
+float sdDiamond(vec3 p) {
+  p.xz *= rot(T * 0.22);
+  p.yz *= rot(0.32);
+  float a = atan(p.z, p.x);
+  // 8-fold radial facet quantization for crisp pavilion/crown planes
+  float seg = PI / 4.0;
+  float fa = mod(a + seg * 0.5, seg) - seg * 0.5;
+  float r = length(p.xz) * cos(fa * 0.85);
+  float table = p.y - 0.24;
+  float crown = (r - 0.36) * 0.72 + (p.y - 0.24) * 0.69;
+  float girdle = r - 0.56;
+  float pavilion = (r - 0.56) * 0.80 - (p.y - 0.04) * 0.60;
+  return max(max(table, crown), max(girdle, pavilion)) - 0.006;
+}
+
+// 4: Faceted hexagonal rock crystal (Quartz)
+float sdCrystal(vec3 p) {
+  p.xz *= rot(T * 0.28);
+  p.xy *= rot(0.35);
+  vec3 q = abs(p);
+  // Hexagonal prism shaft
+  float hex = max(q.x * 0.866025 + q.z * 0.5, q.z) - 0.34;
+  // Pyramidal termination caps
+  float capTop = (q.x * 0.866025 + q.z * 0.5) * 0.75 + (q.y - 0.38) * 0.66;
+  float capFace = q.z * 0.75 + (q.y - 0.38) * 0.66;
+  float tip = q.y - 0.68;
+  return max(max(hex, tip), max(capTop, capFace)) - 0.008;
+}
+
+float evalPrimitive(int idx, vec3 p) {
+  if (idx == 0) return sdDrop(p);
+  if (idx == 1) return sdLens(p);
+  if (idx == 2) return sdPrism(p);
+  if (idx == 3) return sdDiamond(p);
+  return sdCrystal(p);
+}
+
+float mapGlass(vec3 p) {
+  vec2 baseCenter = vec2(R.x > R.y ? 0.42 : 0.0, R.x > R.y ? 0.0 : 0.24);
+  // Main body shifts subtly (32% of pull) while liquid satellite stretches out 100%
+  vec3 pMain = p - vec3(baseCenter + PULL * 0.32, 0.0);
+  float s = clamp(SHAPE, 0.0, 4.0);
+  int idxA = int(floor(s));
+  int idxB = min(idxA + 1, 4);
+  float blend = smoothstep(0.0, 1.0, fract(s));
+  float dMain = evalPrimitive(idxA, pMain);
+  if (blend > 0.001) {
+    dMain = mix(dMain, evalPrimitive(idxB, pMain), blend);
+  }
+  // Secondary liquid droplet pulled by pointer, merging via smooth-minimum
+  float pullMag = length(PULL);
+  if (pullMag > 0.002 || PULL_ACTIVE > 0.002) {
+    vec3 pDrop = p - vec3(baseCenter + PULL * 1.15, 0.05);
+    float dropRadius = mix(0.14, 0.24, clamp(pullMag * 2.2, 0.0, 1.0));
+    float dSat = length(pDrop) - dropRadius;
+    float kSmooth = mix(0.18, 0.28, clamp(pullMag * 2.0, 0.0, 1.0));
+    return smin(dMain, dSat, kSmooth);
+  }
+  return dMain;
+}
+
+vec3 calcNormal(vec3 p) {
+  vec2 e = vec2(0.0012, -0.0012);
+  return normalize(
+    e.xyy * mapGlass(p + e.xyy) +
+    e.yyx * mapGlass(p + e.yyx) +
+    e.yxy * mapGlass(p + e.yxy) +
+    e.xxx * mapGlass(p + e.xxx)
+  );
+}
+
+// --- Cauchy Dispersion Equation: n(lambda) from n_d (587.6nm) and Abbe V_d ---
+// Amplified 3.0x so physical dispersion differences (e.g. Diamond vs Water) read clearly
+float cauchyIOR(float nd, float vd, float t01) {
+  // t01 = 0.0 is violet (400nm, bends MOST), t01 = 1.0 is red (700nm, bends LEAST)
+  float lambda = mix(0.400, 0.700, t01); // micrometers
+  float lambdaD = 0.5876;
+  // nF - nC = (nd - 1) / vd; 1/lambdaF^2 - 1/lambdaC^2 = 1/0.4861^2 - 1/0.6563^2 = 1.910
+  float B = ((nd - 1.0) / max(vd, 10.0)) / 1.910;
+  float dispExaggeration = 3.0;
+  return nd + dispExaggeration * B * (1.0 / (lambda * lambda) - 1.0 / (lambdaD * lambdaD));
+}
+
+// Trace a single monochromatic ray through the glass (Snell entry + TIR bounces + exit to mandala plane)
+vec3 traceWavelength(vec3 ro, vec3 rd, vec3 hitPos, vec3 nEnter, float ior) {
+  // Refract into glass (air 1.0 -> glass ior)
+  vec3 dir = refract(rd, nEnter, 1.0 / ior);
+  if (length(dir) < 0.001) dir = reflect(rd, nEnter);
+  vec3 pos = hitPos + dir * 0.015;
+  // March inside glass with up to 3 internal bounces (captures Diamond / Prism TIR)
+  for (int bounce = 0; bounce < 4; bounce++) {
+    float tIn = 0.0;
+    bool hitExit = false;
+    for (int step = 0; step < 36; step++) {
+      float d = mapGlass(pos + dir * tIn);
+      if (d > 0.0) {
+        hitExit = true;
+        break;
+      }
+      tIn += max(-d, 0.012);
+      if (tIn > 2.2) break;
+    }
+    if (!hitExit) break;
+    pos = pos + dir * tIn;
+    vec3 nExit = -calcNormal(pos); // inward normal for exit refraction
+    vec3 refrOut = refract(dir, nExit, ior);
+    if (length(refrOut) > 0.001) {
+      // Escaped into air! Project onto mandala back-plane
+      dir = normalize(refrOut);
+      pos += dir * 0.02;
+      break;
+    } else {
+      // Total Internal Reflection (angle > critical angle asin(1/ior))
+      dir = reflect(dir, nExit);
+      pos += dir * 0.015;
+    }
+  }
+  // Intersect ray with back-plane at z = WALL_Z
+  float tPlane = (WALL_Z - pos.z) / min(dir.z, -0.08);
+  vec2 wallUV = pos.xy + dir.xy * max(tPlane, 0.0);
+  return mandala(wallUV * 0.72 + vec2(0.0, T * 0.01));
+}
+
+// Spectral sensitivity weights (t = 0 violet -> t = 1 red)
+vec3 spectralWeight(float t) {
+  float r = exp(-pow((t - 0.92) * 3.1, 2.0)) + 0.22 * exp(-pow((t - 0.05) * 4.5, 2.0));
+  float g = exp(-pow((t - 0.52) * 3.2, 2.0));
+  float b = exp(-pow((t - 0.12) * 3.0, 2.0));
+  return vec3(r, g, b);
+}
+
+void main() {
+  vec2 uv = (gl_FragCoord.xy * 2.0 - R) / min(R.x, R.y);
+  vec3 ro = vec3(0.0, 0.0, 2.35);
+  vec3 rd = normalize(vec3(uv, -1.75));
+  // Primary ray-march to glass surface
+  float t = 0.0;
+  bool hit = false;
+  for (int i = 0; i < 64; i++) {
+    float d = mapGlass(ro + rd * t);
+    if (d < 0.0015) { hit = true; break; }
+    t += d;
+    if (t > 4.5) break;
+  }
+  // Background mandala plane with traced shadow + spectral caustic
+  float tBg = (WALL_Z - ro.z) / rd.z;
+  vec2 bgUV = ro.xy + rd.xy * tBg;
+  vec3 col = mandala(bgUV * 0.72 + vec2(0.0, T * 0.01));
+  // Traced shadow & caustic on the mandala plane
+  vec3 lightDir = normalize(vec3(-0.45, 0.65, 1.0));
+  vec3 shadowOrigin = vec3(bgUV, WALL_Z + 0.02);
+  float minShadowDist = 10.0;
+  float st = 0.2;
+  for (int i = 0; i < 24; i++) {
+    float sd = mapGlass(shadowOrigin + lightDir * st);
+    minShadowDist = min(minShadowDist, sd);
+    if (sd < 0.005) break;
+    st += max(abs(sd), 0.04);
+  }
+  float shadow = smoothstep(-0.02, 0.28, minShadowDist);
+  col *= mix(0.42, 1.0, shadow);
+  // Focused caustic core inside shadow envelope
+  vec2 center = vec2(R.x > R.y ? 0.42 : 0.0, R.x > R.y ? 0.0 : 0.24) + PULL * 0.55;
+  vec2 causticOffset = center - lightDir.xy * 0.55;
+  float cDist = length(bgUV - causticOffset);
+  float causticStrength = smoothstep(0.55, 0.05, cDist) * (1.0 - shadow * 0.65);
+  vec3 causticTint = vec3(
+    smoothstep(0.45, 0.15, length(bgUV - causticOffset + vec2(0.03, -0.02))),
+    smoothstep(0.42, 0.12, cDist),
+    smoothstep(0.45, 0.15, length(bgUV - causticOffset - vec2(0.03, -0.02)))
+  );
+  col += causticTint * causticStrength * 0.42 * (IOR - 1.15);
+  if (hit) {
+    vec3 hitPos = ro + rd * t;
+    vec3 n = calcNormal(hitPos);
+    // Schlick Fresnel reflection
+    float f0 = pow((IOR - 1.0) / (IOR + 1.0), 2.0);
+    float fresnel = f0 + (1.0 - f0) * pow(1.0 - max(dot(-rd, n), 0.0), 4.5);
+    // 7-wavelength Cauchy dispersion loop (violet i=0 -> red i=6)
+    vec3 refrAccum = vec3(0.0);
+    vec3 weightSum = vec3(0.0);
+    for (int i = 0; i < 7; i++) {
+      float t01 = float(i) / 6.0;
+      float wlIOR = cauchyIOR(IOR, ABBE, t01);
+      vec3 sampleCol = traceWavelength(ro, rd, hitPos, n, wlIOR);
+      vec3 w = spectralWeight(t01);
+      refrAccum += sampleCol * w;
+      weightSum += w;
+    }
+    vec3 refracted = (refrAccum / max(weightSum, vec3(0.001))) * 1.18;
+    // Specular studio highlight + subtle environment rim reflection
+    vec3 reflDir = reflect(rd, n);
+    float spec = pow(max(dot(reflDir, lightDir), 0.0), 64.0);
+    float rimSpec = pow(max(dot(reflDir, normalize(vec3(0.6, -0.5, 0.6))), 0.0), 16.0);
+    vec3 envRefl = mix(vec3(0.18, 0.12, 0.32), vec3(0.95, 0.88, 1.0), spec) + vec3(0.9, 0.5, 0.8) * rimSpec * 0.45;
+    col = mix(refracted, envRefl, clamp(fresnel * 0.85, 0.04, 0.92));
+    col += vec3(1.0, 0.97, 1.0) * spec * (0.4 + 0.35 * (IOR - 1.3));
+  }
+  // Subtle film grain & tone curve
+  col += (hash(gl_FragCoord.xy) - 0.5) * 0.02;
+  fragColor = vec4(pow(max(col, vec3(0.0)), vec3(0.92)), 1.0);
+}`;
+function sh(t, s) {
+  const x = gl.createShader(t);
+  gl.shaderSource(x, s);
+  gl.compileShader(x);
+  if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(x));
+  return x;
+}
+const pr = gl.createProgram();
+gl.attachShader(pr, sh(gl.VERTEX_SHADER, vs));
+gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs));
+gl.linkProgram(pr);
+gl.useProgram(pr);
+const buf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+const loc = gl.getAttribLocation(pr, 'p');
+gl.enableVertexAttribArray(loc);
+gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+const U = n => gl.getUniformLocation(pr, n);
+function resize() {
+  const d = Math.min(devicePixelRatio || 1, 2);
+  c.width = innerWidth * d;
+  c.height = innerHeight * d;
+  gl.viewport(0, 0, c.width, c.height);
+}
+addEventListener('resize', resize);
+resize();
+// --- Continuous Scroll-Coupled Interpolation ---
+const allSections = [...document.querySelectorAll('section')];
+const iorSlider = document.getElementById('ior'), abbeSlider = document.getElementById('abbe');
+let customValues = { ior: 1.62, abbe: 30.0 };
+
+function updateCustomReadout() {
+  customValues.ior = +iorSlider.value;
+  customValues.abbe = +abbeSlider.value;
+  iorVal.textContent = customValues.ior.toFixed(3);
+  abbeVal.textContent = customValues.abbe.toFixed(1);
+  const crit = Math.asin(1 / customValues.ior) * 180 / Math.PI;
+  const spread = (customValues.ior - 1) / customValues.abbe;
+  derived.textContent = `Light trapped beyond ${crit.toFixed(1)}° · Spread nF−nC ${spread.toFixed(4)}`;
+}
+iorSlider.oninput = abbeSlider.oninput = updateCustomReadout;
+updateCustomReadout();
+
+function getSectionParams(sec) {
+  if (sec.dataset.custom) {
+    return { ior: customValues.ior, abbe: customValues.abbe, shape: +sec.dataset.shape };
+  }
+  return { ior: +sec.dataset.ior, abbe: +sec.dataset.abbe, shape: +sec.dataset.shape };
+}
+
+let target = { ior: 1.5, abbe: 38, shape: 0 };
+let cur = { ...target };
+
+function sampleScrollProgress() {
+  const midY = innerHeight * 0.5;
+  const centers = allSections.map(sec => {
+    const r = sec.getBoundingClientRect();
+    return r.top + r.height * 0.5;
+  });
+  if (midY <= centers[0]) { target = getSectionParams(allSections[0]); return; }
+  const last = centers.length - 1;
+  if (midY >= centers[last]) { target = getSectionParams(allSections[last]); return; }
+  for (let i = 0; i < last; i++) {
+    if (midY >= centers[i] && midY <= centers[i + 1]) {
+      const rawT = (midY - centers[i]) / Math.max(centers[i + 1] - centers[i], 1);
+      const t = rawT * rawT * (3 - 2 * rawT); // smooth hermite
+      const a = getSectionParams(allSections[i]);
+      const b = getSectionParams(allSections[i + 1]);
+      target.ior = a.ior + (b.ior - a.ior) * t;
+      target.abbe = a.abbe + (b.abbe - a.abbe) * t;
+      target.shape = a.shape + (b.shape - a.shape) * t;
+      return;
+    }
+  }
+}
+
+// --- Spring-Damped Liquid Pointer Physics ---
+let pull = { x: 0, y: 0 };
+let pullVel = { x: 0, y: 0 };
+let pullT = { x: 0, y: 0 };
+let drag = false;
+let pullActive = 0;
+
+function updatePointerTarget(e) {
+  const t = e.touches ? e.touches[0] : e;
+  const nx = Math.max(-0.35, Math.min(0.35, (t.clientX / innerWidth - 0.5) * 0.75));
+  const ny = Math.max(-0.35, Math.min(0.35, -(t.clientY / innerHeight - 0.5) * 0.75));
+  pullT.x = nx;
+  pullT.y = ny;
+}
+c.addEventListener('pointerdown', e => { drag = true; c.setPointerCapture(e.pointerId); updatePointerTarget(e); });
+c.addEventListener('pointermove', e => { if (drag || e.pointerType === 'mouse') updatePointerTarget(e); });
+const release = () => { drag = false; pullT = { x: 0, y: 0 }; };
+addEventListener('pointerup', release);
+addEventListener('pointercancel', release);
+
+// QA hook (read-only state for automated checks; no visual effect)
+window.__dispersionState = () => ({ target: {...target}, cur: {...cur}, pull: {...pull}, pullVel: {...pullVel}, pullT: {...pullT}, pullActive, drag });
+
+let start = performance.now();
+let lastTime = start;
+(function frame(now) {
+  requestAnimationFrame(frame);
+  if (document.hidden) { lastTime = now; return; }
+  const dt = Math.min((now - lastTime) / 1000, 0.05); // clamp tab-switch
+  lastTime = now;
+  sampleScrollProgress();
+  const matAlpha = 1.0 - Math.exp(-dt / 0.22); // tau 0.22s, frame-rate independent
+  cur.ior += (target.ior - cur.ior) * matAlpha;
+  cur.abbe += (target.abbe - cur.abbe) * matAlpha;
+  cur.shape += (target.shape - cur.shape) * matAlpha;
+  const kSpring = 110.0, cDamp = 18.5; // zeta ~0.88
+  const ax = kSpring * (pullT.x - pull.x) - cDamp * pullVel.x;
+  const ay = kSpring * (pullT.y - pull.y) - cDamp * pullVel.y;
+  pullVel.x += ax * dt;
+  pullVel.y += ay * dt;
+  pull.x += pullVel.x * dt;
+  pull.y += pullVel.y * dt;
+  const targetActive = (drag || Math.hypot(pullT.x, pullT.y) > 0.005) ? 1.0 : 0.0;
+  pullActive += (targetActive - pullActive) * (1.0 - Math.exp(-dt / 0.16));
+  gl.uniform2f(U('R'), c.width, c.height);
+  gl.uniform1f(U('T'), (now - start) / 1000);
+  gl.uniform1f(U('IOR'), cur.ior);
+  gl.uniform1f(U('ABBE'), cur.abbe);
+  gl.uniform1f(U('SHAPE'), cur.shape);
+  gl.uniform2f(U('PULL'), pull.x, pull.y);
+  gl.uniform1f(U('PULL_ACTIVE'), pullActive);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+})(performance.now());
+</script></body></html>
