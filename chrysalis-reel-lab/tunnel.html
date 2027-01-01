@@ -2,39 +2,133 @@
 <style>body{margin:0;background:#07060d;color:#fff;font-family:Georgia,serif;overflow:hidden}#gl{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
 .ui{position:fixed;left:20px;bottom:20px;text-shadow:0 2px 18px #000;pointer-events:none}h1{margin:0;font-weight:400;font-size:clamp(28px,6vw,52px)}p{font:600 13px system-ui;max-width:330px;line-height:1.5}
 button{pointer-events:auto;background:#ffffff18;color:#fff;border:1px solid #ffffff44;border-radius:999px;padding:10px 16px;font:700 13px system-ui}</style></head><body>
-<canvas id="gl"></canvas><div class="ui"><h1>Chrysalis tunnel</h1><p>Drag to steer, scroll to dive. Original mandala-fractal shader, hue racing the rings.</p><button id="b">Pause</button><div style="pointer-events:auto;font:600 12px system-ui;margin-top:10px;display:grid;gap:6px;max-width:300px"><label>Speed <input id="sp" type="range" min="5" max="200" value="55"></label><label>Twist <input id="tw" type="range" min="-100" max="100" value="20"></label><label>Hue race <input id="hu" type="range" min="0" max="200" value="60"></label><label>LFO → twist <input id="lfo" type="range" min="0" max="100" value="35"></label></div></div>
+<canvas id="gl"></canvas><div class="ui"><h1>Chrysalis tunnel</h1><p>Drag to steer, scroll to dive. Raymarched fractal (IFS) tunnel walls, hue racing the rings.</p><button id="b">Pause</button><div style="pointer-events:auto;font:600 12px system-ui;margin-top:10px;display:grid;gap:6px;max-width:300px"><label>Speed <input id="sp" type="range" min="5" max="200" value="55"></label><label>Twist <input id="tw" type="range" min="-100" max="100" value="20"></label><label>Hue race <input id="hu" type="range" min="0" max="200" value="60"></label><label>LFO → twist <input id="lfo" type="range" min="0" max="100" value="35"></label></div></div>
 <script>
-const c=document.getElementById('gl'),gl=c.getContext('webgl');let W,H;
-function rs(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;c.width=W*d;c.height=H*d;gl.viewport(0,0,c.width,c.height)}addEventListener('resize',rs);rs();
-const vs='attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
-const fs=`precision highp float;uniform vec2 R;uniform float T,SPEED,TWIST,HUE;uniform vec2 STEER;
-vec3 pal(float t){return .5+.5*cos(6.28318*(t+vec3(0.,.33,.67)));}
-void main(){vec2 uv=(gl_FragCoord.xy*2.-R)/min(R.x,R.y);uv+=STEER;
- float a=atan(uv.y,uv.x),r=length(uv);
- // 12-fold kaleidoscope fold
- float seg=6.28318/12.;a=abs(mod(a,seg)-seg*.5);
- vec2 p=vec2(cos(a),sin(a))*r;
- float z=1./max(r,.08)+T*SPEED;a+=TWIST/max(r,.2)*.15;
- float rings=sin(z*6.+sin(a*12.)*1.5);
- float spokes=sin(a*36.-T*.7);
- float lace=smoothstep(.2,.95,rings*.5+spokes*.5);
- vec3 col=pal(z*.08+T*HUE*.05)*lace;
- col+=pal(z*.08+.5)*pow(max(0.,1.-r),2.)*.8;
- col*=smoothstep(0.,.25,r)*1.15;
- gl_FragColor=vec4(pow(col,vec3(.85)),1.);}`;
-function sh(t,s){const x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);return x}
+// Fractal Tunnel — original raymarched IFS SDF shader, Jennipher Laura / MelodicBloom
+const c=document.getElementById('gl'),gl=c.getContext('webgl2');
+const vs=`#version 300 es
+in vec2 p;void main(){gl_Position=vec4(p,0.,1.);}`;
+const fs=`#version 300 es
+precision highp float;out vec4 o;
+uniform vec2 R,STEER;uniform float T,SPEED,TWIST,HUE,GLOW,SYM,BASS,MID,TREB;
+vec3 palS(float t){vec3 c=.5+.5*cos(6.2831*(t+vec3(0.,.33,.67)));
+ float l=dot(c,vec3(.299,.587,.114));return clamp(mix(vec3(l),c,1.45),0.,1.35);}
+mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
+float hash21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+vec3 mandala2(vec2 p,float t){float r=length(p),a=atan(p.y,p.x);
+ float pet=.5+.5*cos(a*SYM+sin(r*6.-t*.4)*1.6);
+ float ring=.5+.5*cos(r*30.-t*.8+pet*4.);
+ vec3 col=mix(vec3(.04,.01,.10),vec3(.0,.42,.50),smoothstep(1.25,.05,r));
+ col=mix(col,palS(.83+t*.03),smoothstep(.62,.98,pet)*smoothstep(.35,.95,ring)*.85);
+ col=mix(col,palS(.08+t*.03),pow(ring,5.)*.7*smoothstep(1.05,.15,r));
+ col+=vec3(1.,.85,.6)*pow(max(0.,1.-r*2.6),2.)*.8;return col;}
+// IFS fractal tunnel SDF. Returns vec3(distance, orbitTrap, materialId)
+// material: 1 = IFS crystal lace, 2 = displaced tunnel wall, 3 = petal arch ring
+vec3 mapTunnel(vec3 p,float t){
+ vec2 q=rot(TWIST*.30*p.z+t*.03)*p.xy;
+ float r=length(q),th=atan(q.y,q.x);
+ float cell=2.2;float lz=mod(p.z,cell)-cell*.5;
+ // kaleidoscope fold to one symmetry wedge
+ float seg=6.2831/SYM;float fa=abs(mod(th,seg)-seg*.5);
+ vec2 folded=vec2(cos(fa),sin(fa))*r;
+ // recursive IFS: fold / rotate / scale, orbit trap for colour
+ vec3 v=vec3(folded.x-1.74,folded.y,lz);
+ float trap=1e5;float scale=1.;
+ for(int i=0;i<4;i++){
+   v=abs(v)-vec3(.31,.31,.27);
+   v.xy=rot(.62+TWIST*.45)*v.xy;
+   v.yz=rot(.48)*v.yz;
+   v*=1.42;scale*=1.42;
+   trap=min(trap,length(v));}
+ vec3 bq=abs(v)-vec3(.40);
+ float dIFS=(length(max(bq,0.))+min(max(bq.x,max(bq.y,bq.z)),0.))/scale;
+ // tunnel wall, radius displaced by petal lace travelling down the bore
+ float wallR=2.02+.11*sin(th*SYM-p.z*2.6)+.05*sin(p.z*7.-t*1.4);
+ float dWall=wallR-r;
+ // petal arch ring at each cell boundary
+ float dArch=length(vec2(r-(1.70+.10*cos(th*SYM)),lz))-.085-BASS*.03;
+ float d=dIFS;float id=1.;
+ if(dWall<d){d=dWall;id=2.;}
+ if(dArch<d){d=dArch;id=3.;}
+ return vec3(d,trap,id);}
+vec3 normTunnel(vec3 p,float t){float e=.0018;vec2 k=vec2(1.,-1.);
+ return normalize(k.xyy*mapTunnel(p+k.xyy*e,t).x+k.yyx*mapTunnel(p+k.yyx*e,t).x+
+                  k.yxy*mapTunnel(p+k.yxy*e,t).x+k.xxx*mapTunnel(p+k.xxx*e,t).x);}
+vec3 aces(vec3 x){return clamp(x*(2.51*x+.03)/(x*(2.43*x+.59)+.14),0.,1.);}
+void main(){vec2 uv=(gl_FragCoord.xy*2.-R)/min(R.x,R.y);
+ float t=T;float travel=t*SPEED*1.6;
+ vec3 ro=vec3(STEER.x*.85+sin(t*.31)*.18,STEER.y*.85+cos(t*.27)*.15,travel);
+ vec3 rd=normalize(vec3(uv*(1.-BASS*.08),1.85));
+ vec3 col=vec3(.015,.005,.05);
+ col+=mandala2(uv*2.8,t)*exp(-length(uv)*2.0)*(.9+BASS*1.3); // vanishing mandala
+ float dist=0.;vec3 hit=vec3(1e5,0.,0.);vec3 pos=ro;vec3 glow=vec3(0.);
+ for(int i=0;i<76;i++){pos=ro+rd*dist;hit=mapTunnel(pos,t);
+   glow+=palS(hit.y*.85+t*.06*HUE+.62)*exp(-max(hit.x,0.)*3.4)*.018*(.7+BASS+TREB*.5);
+   if(hit.x<.0022||dist>26.)break;
+   dist+=hit.x*.68;} // IFS/wall DE understep for safety
+ if(dist<26.){
+   vec3 n=normTunnel(pos,t);
+   vec3 ld=normalize(vec3(-.4,.6,-.3));
+   float dif=max(dot(n,ld),0.);
+   float fres=pow(1.-max(dot(-rd,n),0.),3.);
+   float th=atan(pos.y,pos.x);
+   vec3 surf;
+   if(hit.z<1.5){ // IFS crystal: orbit-trap palette, hard specular
+     surf=palS(hit.y*.85+t*.06*HUE+.62)*(.10+.78*dif);
+     surf+=palS(hit.y*.85+.12+t*.06*HUE)*pow(max(dot(reflect(rd,n),ld),0.),48.)*.9;
+     surf+=palS(hit.y*.85+.75)*fres*.95;
+   }else if(hit.z<2.5){ // wall: emissive lace over deep violet
+     float lace=.5+.5*sin(th*SYM*2.+sin(pos.z*4.5-t*2.)*1.5);
+     float lace2=.5+.5*sin(pos.z*9.-t*3.+lace*3.);
+     surf=vec3(.05,.015,.13)*(.4+.8*dif);
+     surf+=palS(pos.z*.045+t*.06*HUE)*pow(lace,5.)*1.25;
+     surf+=palS(pos.z*.045+.5+t*.06*HUE)*pow(lace2,9.)*.9;
+     surf+=palS(.8+t*.05*HUE)*fres*.7;
+   }else{ // arch ring
+     float stripes=.5+.5*sin(th*SYM*2.);
+     surf=palS(pos.z*.045+.25+t*.07*HUE)*(.3+1.0*dif);
+     surf+=palS(pos.z*.045+.75+t*.07*HUE)*pow(stripes,6.)*1.2;
+     surf+=vec3(1.,.9,.75)*pow(max(dot(reflect(rd,n),ld),0.),60.);
+   }
+   float fog=exp(-dist*.145);
+   col=mix(vec3(.03,.01,.10),surf,fog);
+ }
+ col+=glow*GLOW*1.5;
+ col*=GLOW*(1.+BASS*.45);
+ col=aces(col*1.12);
+ float l=dot(col,vec3(.299,.587,.114));col=mix(vec3(l),col,1.22);
+ col*=1.-.30*pow(length(uv)*.60,2.4);
+ col+=(hash21(gl_FragCoord.xy)-.5)*.012;
+ o=vec4(clamp(col,0.,1.),1.);}`;
+function sh(ty,s){const x=gl.createShader(ty);gl.shaderSource(x,s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(x));return x}
 const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,vs));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(pr);gl.useProgram(pr);
 const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
 const loc=gl.getAttribLocation(pr,'p');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
-const U=n=>gl.getUniformLocation(pr,n);let steer={x:0,y:0},target={x:0,y:0},speed=0.55,paused=matchMedia('(prefers-reduced-motion: reduce)').matches,drag=null;
+const U=n=>gl.getUniformLocation(pr,n);
+let scale=Math.min(devicePixelRatio||1,1.25);const scaleCap=scale;
+function rs(){c.width=Math.round(innerWidth*scale);c.height=Math.round(innerHeight*scale);gl.viewport(0,0,c.width,c.height)}
+addEventListener('resize',rs);rs();
+let steer={x:0,y:0},target={x:0,y:0},paused=matchMedia('(prefers-reduced-motion: reduce)').matches,drag=null;
 c.addEventListener('pointerdown',e=>drag={x:e.clientX,y:e.clientY});
-c.addEventListener('pointermove',e=>{if(drag){target.x=(e.clientX-drag.x)/W*.8;target.y=-(e.clientY-drag.y)/H*.8}});
+c.addEventListener('pointermove',e=>{if(drag){target.x=(e.clientX-drag.x)/innerWidth*.9;target.y=-(e.clientY-drag.y)/innerHeight*.9}});
 addEventListener('pointerup',()=>{drag=null;target={x:0,y:0}});
-addEventListener('wheel',e=>{speed=Math.max(.05,Math.min(2,speed+e.deltaY*.001))},{passive:true});
+addEventListener('wheel',e=>{const sp=document.getElementById('sp');sp.value=Math.max(5,Math.min(200,+sp.value+e.deltaY*.15))},{passive:true});
 document.getElementById('b').onclick=e=>{paused=!paused;e.target.textContent=paused?'Play':'Pause'};
-let start=performance.now(),acc=0,last=start;
-(function f(now){requestAnimationFrame(f);const dt=(now-last)/1000;last=now;if(!paused)acc+=dt;
+let acc=paused?4:0,last=performance.now(),frameMs=16,frames=0;
+(function f(now){requestAnimationFrame(f);const rawDt=(now-last)/1000;last=now;
+ frameMs=frameMs*.92+Math.min(rawDt*1000,100)*.08;
+ if(++frames>=40){frames=0;
+   if(frameMs>21&&scale>.55){scale=Math.max(.55,scale*.82);rs()}
+   else if(frameMs<11.5&&scale<scaleCap){scale=Math.min(scaleCap,scale*1.12);rs()}}
+ if(!paused)acc+=Math.min(.05,rawDt);
  steer.x+=(target.x-steer.x)*.06;steer.y+=(target.y-steer.y)*.06;
- gl.uniform2f(U('R'),c.width,c.height);gl.uniform1f(U('T'),acc);const L=window.__lab||{effSpeed:1,effHue:1,effTwist:0};gl.uniform1f(U('SPEED'),speed*L.effSpeed);const tw=+document.getElementById('tw').value/100+Math.sin(acc*2.2)*(+document.getElementById('lfo').value/100)+(L.effTwist||0);gl.uniform1f(U('TWIST'),tw);gl.uniform1f(U('HUE'),+document.getElementById('hu').value/100*L.effHue);speed=+document.getElementById('sp').value/100;gl.uniform2f(U('STEER'),steer.x,steer.y);
- gl.drawArrays(gl.TRIANGLES,0,3);window.__state={t:acc,speed}})(start);
+ const L=window.__lab||{effSpeed:1,effHue:1,effTwist:0,effGlow:1,symmetry:12,bass:0,mid:0,treble:0};
+ const speed=+document.getElementById('sp').value/100*L.effSpeed;
+ const tw=+document.getElementById('tw').value/100+Math.sin(acc*2.2)*(+document.getElementById('lfo').value/100)+(L.effTwist||0);
+ gl.uniform2f(U('R'),c.width,c.height);gl.uniform2f(U('STEER'),steer.x,steer.y);
+ gl.uniform1f(U('T'),acc);gl.uniform1f(U('SPEED'),speed);gl.uniform1f(U('TWIST'),tw);
+ gl.uniform1f(U('HUE'),+document.getElementById('hu').value/100*L.effHue);
+ gl.uniform1f(U('GLOW'),L.effGlow);gl.uniform1f(U('SYM'),L.symmetry);
+ gl.uniform1f(U('BASS'),L.bass);gl.uniform1f(U('MID'),L.mid);gl.uniform1f(U('TREB'),L.treble);
+ gl.drawArrays(gl.TRIANGLES,0,3);window.__state={t:acc,speed,scale,frameMs}})(performance.now());
 </script><script src="controls.js"></script></body></html>
