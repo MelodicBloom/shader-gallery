@@ -14,6 +14,10 @@ vec3 mandala(vec2 p,float t){float r=length(p),a=atan(p.y,p.x);
  col=mix(col,vec3(.9,.25,.62),smoothstep(.75,.98,pet)*smoothstep(.4,.9,ring)*.75);
  col=mix(col,vec3(.95,.62,.18),pow(ring,6.)*.55*smoothstep(1.,.2,r));return col;}
 float hexd(vec2 p,float r){p=abs(p);return max(dot(p,vec2(.866,.5)),p.y)-r;}
+float hash21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float vnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+ return mix(mix(hash21(i),hash21(i+vec2(1,0)),f.x),mix(hash21(i+vec2(0,1)),hash21(i+vec2(1,1)),f.x),f.y);}
+float fbm(vec2 p){float v=0.,a=.5;for(int i=0;i<5;i++){v+=a*vnoise(p);p=p*2.03+vec2(17.3,9.1);a*=.5;}return v;}
 void main(){vec2 uv=(gl_FragCoord.xy*2.-R)/min(R.x,R.y);uv+=P*.3;
  float t=T;vec3 col=vec3(.02,.01,.05);
  if(MODE==0){ // Petal Portals: forward flight through alternating hex/circle petal gates
@@ -39,6 +43,41 @@ void main(){vec2 uv=(gl_FragCoord.xy*2.-R)/min(R.x,R.y);uv+=P*.3;
    for(int i=0;i<40;i++){float fi=float(i);
      vec2 sp=vec2(sin(fi*37.7)*1.25,mod(fi*.37+t*.07*SPEED*(.6+fract(fi*.61)),2.4)-1.2);
      col+=pal(fi*.21+t*.1*HUE)*exp(-length(uv-sp)*55.)*(.6+TREB);}
+ } else if(MODE==3){ // Ferrofluid Bloom: black magnetic spikes + ink + bubbles, drag = magnet
+   vec2 mag=vec2(P.x*.95,P.y*2.05);
+   float md=length(uv-mag);float ma=atan(uv.y-mag.y,uv.x-mag.x);
+   float flow=t*.14*SPEED;
+   vec2 warp=vec2(fbm(uv*2.1+flow),fbm(uv*2.1+5.2-flow));
+   vec2 q=uv+(warp-.5)*(.85+TWIST*.7);
+   float ink=fbm(q*2.6+vec2(flow*.7,-flow*.5));
+   float ink2=fbm(q*5.2-warp*2.+flow);
+   vec3 deep=vec3(.02,.10,.08),green=vec3(.05,.55,.22),yellow=vec3(.98,.78,.10),orange=vec3(.99,.42,.03),cream=vec3(1.,.93,.72);
+   vec3 inkCol=mix(deep,green,smoothstep(.25,.55,ink));
+   inkCol=mix(inkCol,yellow,smoothstep(.5,.72,ink+ink2*.18));
+   inkCol=mix(inkCol,orange,smoothstep(.68,.9,ink2+ink*.25));
+   inkCol=mix(inkCol,cream,smoothstep(.86,.98,ink*ink2*1.6));
+   inkCol*= .82+.35*mandala(uv*1.4,t).g; // mandala breathing under the ink
+   // bubble cells: jittered grid, glossy rims, tiny holes
+   vec2 bp=q*7.;vec2 cell=floor(bp);float bd=8.;float bId=0.;
+   for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 g=vec2(float(i),float(j));
+     vec2 o=vec2(hash21(cell+g),hash21(cell+g+19.7));
+     o=.5+.38*sin(flow*2.+6.2831*o);
+     float d=length(g+o-fract(bp));if(d<bd){bd=d;bId=hash21(cell+g+7.3);}}
+   float bubbleRim=smoothstep(.34,.30,bd)*smoothstep(.22,.30,bd);
+   float bubbleHole=smoothstep(.13,.05,bd);
+   inkCol+=vec3(1.,.95,.8)*bubbleRim*(.16+.3*bId)*GLOW;
+   inkCol=mix(inkCol,orange*1.15,bubbleHole*.55);
+   // ferrofluid: spiked black field pulled toward the magnet
+   float spikes=.5+.5*cos(ma*SYM+sin(md*9.-t*SPEED*2.2)*1.6+TWIST*4.);
+   float reach=.95+BASS*.6+MID*.25;
+   float field=fbm(q*3.4-flow*.8)*.55+spikes*.58*exp(-md*1.35)+exp(-md*1.7)*reach;
+   float body=smoothstep(.72,.88,field);
+   float rim=smoothstep(.64,.72,field)*smoothstep(.88,.74,field);
+   vec3 ferro=vec3(.008,.006,.014)+pal(.72+t*.05*HUE+spikes*.15)*rim*.85*GLOW;
+   ferro+=vec3(1.)*pow(rim,3.)*.55; // wet specular edge
+   col=mix(inkCol,ferro,body);
+   col+=orange*exp(-md*7.)*(.35+BASS*.9)*GLOW; // magnet glow
+   col+=cream*exp(-length(uv-mag-vec2(.05,.07))*22.)*.8;
  } else { uv.y-=.28; // Mandala Planet: orbiting planet, rings, petal moons
    float r=length(uv),a=atan(uv.y,uv.x);
    float sh=fract(sin(dot(floor(gl_FragCoord.xy/4.),vec2(127.1,311.7)))*43758.5);vec3 stars=pal(a*.5+t*.03*HUE)*smoothstep(.997,1.,sh)*1.6;
