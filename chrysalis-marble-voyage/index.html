@@ -1,0 +1,63 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chrysalis Marble Voyage — Jennipher Laura</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#07060d;color:#f4eefc;font-family:Georgia,serif;overflow:hidden}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+.ui{position:fixed;left:20px;bottom:20px;z-index:2;pointer-events:none;text-shadow:0 2px 18px #000}
+h1{margin:0;font-size:clamp(28px,6vw,54px);font-weight:400;line-height:.95}.eyebrow{letter-spacing:.28em;text-transform:uppercase;font:700 11px system-ui;color:#f0b7d8}
+p{font:600 13px system-ui;color:#e8def5;max-width:340px;line-height:1.5}
+button{pointer-events:auto;background:#ffffff18;color:#fff;border:1px solid #ffffff44;border-radius:999px;padding:10px 16px;font:700 13px system-ui;backdrop-filter:blur(8px)}
+#hud{position:fixed;right:16px;top:16px;font:700 12px system-ui;background:#0d0a18aa;border:1px solid #ffffff2a;border-radius:999px;padding:8px 12px;z-index:2}
+@media(prefers-reduced-motion:reduce){}</style></head><body>
+<canvas id="gl" aria-label="A glowing marble travels a Chrysalis mandala track through portals"></canvas>
+<div id="hud">portal 1 / 7 · tone —</div>
+<div class="ui"><div class="eyebrow">Chrysalis · Marble Voyage</div><h1>Follow the marble</h1>
+<p>Drag to pull the track, tap a bumper to ring it. The marble triggers each petal portal as it falls and loops home.</p>
+<button id="sound">Sound on</button> <button id="replay">Replay voyage</button></div>
+<script>
+const c=document.getElementById('gl'),ctx=c.getContext('2d');let W,H,DPR;
+function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;c.width=W*DPR;c.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0)}addEventListener('resize',resize);resize();
+const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Track: Catmull-Rom through waypoints in world coords (x -1..1, y 0..7 downward)
+const pts=[[0.55,0.2],[-0.5,0.9],[0.45,1.7],[-0.55,2.5],[0.5,3.3],[-0.45,4.1],[0.55,4.9],[-0.3,5.7],[0.6,6.5],[0.75,7.2]];
+function catmull(p0,p1,p2,p3,t){const t2=t*t,t3=t2*t;return[0.5*((2*p1[0])+(-p0[0]+p2[0])*t+(2*p0[0]-5*p1[0]+4*p2[0]-p3[0])*t2+(-p0[0]+3*p1[0]-3*p2[0]+p3[0])*t3),0.5*((2*p1[1])+(-p0[1]+p2[1])*t+(2*p0[1]-5*p1[1]+4*p2[1]-p3[1])*t2+(-p0[1]+3*p1[1]-3*p2[1]+p3[1])*t3)]}
+function track(u){const n=pts.length-1,f=Math.min(u,0.9999)*n,i=Math.floor(f),t=f-i;return catmull(pts[Math.max(i-1,0)],pts[i],pts[i+1],pts[Math.min(i+2,n)],t)}
+const portals=pts.slice(1,8).map((p,i)=>({x:p[0],y:p[1],i,flash:0,note:[261.63,293.66,329.63,392,440,523.25,587.33][i],hex:i%2===0}));
+const palette=['#2ee6d6','#ff75d2','#f7d98a','#9b7bff','#ff65c8','#7ee8ff','#ffb36b'];
+let u=0,vel=0.018,camY=0,drag=null,pull={x:0,y:0},pullT={x:0,y:0},audio=null,sound=false,lastPortal=-1,start=performance.now();
+function tone(f){if(!sound||!audio)return;const o=audio.createOscillator(),g=audio.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(.18,audio.currentTime);g.gain.exponentialRampToValueAtTime(.0001,audio.currentTime+1.1);o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+1.15)}
+document.getElementById('sound').onclick=e=>{sound=!sound;if(sound&&!audio)audio=new (AudioContext||webkitAudioContext)();e.target.textContent=sound?'Sound off':'Sound on'};
+document.getElementById('replay').onclick=()=>{u=0;vel=0.018;lastPortal=-1};
+c.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY};c.setPointerCapture(e.pointerId);
+ // tap bumper rings it
+ const wx=(e.clientX-W/2)/(Math.min(W,H)*0.42),wy=camY+(e.clientY-H*0.42)/(Math.min(W,H)*0.42);
+ portals.forEach(p=>{if(Math.hypot(p.x-wx,p.y-wy)<0.35){p.flash=1;tone(p.note)}})});
+c.addEventListener('pointermove',e=>{if(!drag)return;pullT.x=(e.clientX-drag.x)/W*0.6;pullT.y=(e.clientY-drag.y)/H*1.2});
+const end=()=>{drag=null;pullT={x:0,y:0}};addEventListener('pointerup',end);addEventListener('pointercancel',end);
+addEventListener('wheel',e=>{u=Math.max(0,Math.min(1,u+e.deltaY*0.00035))},{passive:true});
+function mandala(cx,cy,R,t,alpha){ctx.save();ctx.globalAlpha=alpha;for(let k=0;k<12;k++){const a=k*Math.PI/6+t*0.05;ctx.save();ctx.translate(cx,cy);ctx.rotate(a);const g=ctx.createLinearGradient(0,0,R,0);g.addColorStop(0,'rgba(46,230,214,.0)');g.addColorStop(.6,'rgba(255,117,210,.55)');g.addColorStop(1,'rgba(247,217,138,.9)');ctx.fillStyle=g;ctx.beginPath();ctx.ellipse(R*0.55,0,R*0.45,R*0.16,0,0,7);ctx.fill();ctx.restore()}
+ ctx.strokeStyle='rgba(247,217,138,.8)';[.35,.62,.9].forEach(s=>{ctx.beginPath();ctx.arc(cx,cy,R*s,0,7);ctx.stroke()});ctx.restore()}
+function frame(now){requestAnimationFrame(frame);const t=(now-start)/1000;
+ if(!reduced){vel+= (0.028-vel)*0.01;u+=vel*0.016;if(u>=1){u=0;lastPortal=-1}}
+ pull.x+=(pullT.x-pull.x)*0.08;pull.y+=(pullT.y-pull.y)*0.08;
+ const m=track(u);camY+=(m[1]-camY)*0.06;
+ const S=Math.min(W,H)*0.42,ox=W/2+pull.x*W,oy=H*0.42+pull.y*H;
+ const X=x=>ox+x*S,Y=y=>oy+(y-camY)*S;
+ // bg nebula + grid + stars
+ const bg=ctx.createRadialGradient(W*0.7,H*0.2,0,W/2,H/2,Math.max(W,H));bg.addColorStop(0,'#241040');bg.addColorStop(.55,'#0d0820');bg.addColorStop(1,'#07060d');ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+ ctx.strokeStyle='rgba(155,123,255,.14)';for(let gx=-2;gx<=2;gx+=.25){ctx.beginPath();ctx.moveTo(X(gx),0);ctx.lineTo(X(gx),H);ctx.stroke()}
+ for(let i=0;i<90;i++){const sx=(i*137.5)%W,sy=((i*89.3 - camY*40)%H+H)%H;ctx.fillStyle=`rgba(255,255,255,${.25+.5*((i*7)%10)/10})`;ctx.fillRect(sx,sy,2,2)}
+ mandala(X(0),Y(0.1),S*0.85,t,0.9); // ringed mandala planet at top
+ // track ribbon
+ ctx.lineCap='round';for(let pass=0;pass<2;pass++){ctx.beginPath();for(let s=0;s<=140;s++){const p=track(s/140),x=X(p[0]),y=Y(p[1]);s?ctx.lineTo(x,y):ctx.moveTo(x,y)}ctx.strokeStyle=pass?'rgba(255,255,255,.85)':'rgba(46,230,214,.35)';ctx.lineWidth=pass?3:14;ctx.stroke()}
+ // portals / bumpers
+ portals.forEach((p,i)=>{p.flash*=0.94;const x=X(p.x),y=Y(p.y),r=S*(0.20+p.flash*0.10);
+  ctx.save();ctx.translate(x,y);ctx.rotate(t*0.3*(i%2? -1:1));ctx.strokeStyle=palette[i];ctx.lineWidth=4+p.flash*5;ctx.shadowColor=palette[i];ctx.shadowBlur=18+p.flash*30;
+  ctx.beginPath();const sides=p.hex?6:24;for(let k=0;k<=sides;k++){const a=k/sides*Math.PI*2;k?ctx.lineTo(Math.cos(a)*r,Math.sin(a)*r):ctx.moveTo(Math.cos(a)*r,Math.sin(a)*r)}ctx.stroke();
+  ctx.strokeStyle='rgba(255,255,255,.7)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,0,r*0.55,0,7);ctx.stroke();ctx.restore();
+  if(Math.hypot(m[0]-p.x,m[1]-p.y)<0.22&&lastPortal!==i){lastPortal=i;p.flash=1;tone(p.note);document.getElementById('hud').textContent=`portal ${i+1} / 7 · ${Math.round(p.note)} Hz`}});
+ // marble with trail + squash by speed
+ for(let k=14;k>=0;k--){const p=track(Math.max(0,u-k*0.004)),r=S*0.055*(1-k/22);const g=ctx.createRadialGradient(X(p[0])-r*.3,Y(p[1])-r*.3,0,X(p[0]),Y(p[1]),r*2);g.addColorStop(0,'rgba(255,255,255,.95)');g.addColorStop(.4,palette[Math.max(lastPortal,0)]);g.addColorStop(1,'rgba(255,117,210,0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(X(p[0]),Y(p[1]),r*(k?1.4:1),0,7);ctx.fill()}
+ window.__state={u,camY,lastPortal,portals:portals.map(p=>p.flash)};
+}
+requestAnimationFrame(frame);
+</script></body></html>
