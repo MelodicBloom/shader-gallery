@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Crystal Tunnel — realtime GLSL kaleidoscope (40 s seamless loop)</title>
+<meta name="description" content="Raymarched 8-fold crystal tunnel: refractive glass with dispersion, PBR gold gears, 3D silk petals, DOF, god rays. Exact 40 s loop.">
+<meta property="og:image" content="media/hero_01.jpg">
+<style>
+ html,body{margin:0;height:100%;background:#000;color:#cfd3ff;font:12px/1.4 ui-monospace,Menlo,monospace;overflow:hidden}
+ canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}
+ #ui{position:fixed;left:10px;bottom:10px;background:#0009;padding:8px 10px;border-radius:8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;transition:opacity .3s}
+ #ui.hide{opacity:0;pointer-events:none}
+ #ui input[type=range]{width:200px} button,select{background:#1b1840;color:#dfe2ff;border:1px solid #3c3a7a;border-radius:5px;padding:2px 8px;font:inherit}
+ #err{position:fixed;top:10px;left:10px;white-space:pre-wrap;color:#ff8080;max-width:90vw}
+ #title{position:fixed;top:10px;right:12px;opacity:.7;text-align:right}
+ a{color:#9fb4ff}
+</style></head><body>
+<canvas id="c"></canvas><div id="err" role="status"></div>
+<div id="title">CRYSTAL TUNNEL · v2<br><span style="opacity:.7">H hide UI · F fullscreen · Space pause</span></div>
+<div id="ui">
+ <button id="play">pause</button>
+ <input id="scrub" aria-label="Loop time" type="range" min="0" max="40" step="0.01" value="0"><span id="tt">0.00 s</span>
+ quality <select id="q" aria-label="Render quality"><option value="mobile">mobile</option><option value="low">low</option><option value="high">high</option></select>
+ <span id="fps"></span>
+</div>
+<script type="x-shader" id="scene">/*__SCENE__*/</script>
+<script type="x-shader" id="post">/*__POST__*/</script>
+<script>
+// Two-pass Shadertoy-style pipeline in raw WebGL2: Buffer A (scene, RGBA16F HDR + CoC in alpha, mipmapped) -> Image (post).
+const LOOP_T = 40.0;
+const QUALITY = {
+  mobile: { aa: 1, scene: '#define LOWQ', post: '#define MOBILE_POST', mipLevels: 6 },
+  low: { scale: 0.5, aa: 1, scene: '#define LOWQ', post: '', mipLevels: 8 },
+  high: { scale: 1, aa: 2, scene: '', post: '', mipLevels: 8 },
+};
+const MOBILE_SCALES = [0.7, 0.6, 0.5, 0.4];
+const MAX_PIXELS = 1920 * 1080;
+const cv = document.getElementById('c');
+const gl = cv.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false });
+const err = message => { document.getElementById('err').textContent = message; };
+function boot() {
+  if (!gl) throw Error('WebGL2 is not available in this browser.');
+  if (!gl.getExtension('EXT_color_buffer_float')) throw Error('This browser cannot render the HDR framebuffer.');
+  const VS = `#version 300 es
+in vec2 p; void main(){ gl_Position = vec4(p,0,1); }`;
+  const HDR = d => `#version 300 es
+precision highp float; precision highp int;
+${d}
+uniform vec3 iResolution; uniform float iTime; uniform float iTimeDelta; uniform int iFrame;
+uniform sampler2D iChannel0;
+out vec4 outColor;
+`;
+  const FTR = `\nvoid main(){ vec4 c; mainImage(c, gl_FragCoord.xy); outColor = c; }`;
+  function prog(fsrc) {
+    const program = gl.createProgram();
+    const shaders = [];
+    try {
+      for (const [type, source] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, fsrc]]) {
+        const shader = gl.createShader(type);
+        shaders.push(shader);
+        gl.shaderSource(shader, source);
+        gl.compileShader(shader);
+        gl.attachShader(program, shader);
+      }
+      gl.bindAttribLocation(program, 0, 'p');
+      gl.linkProgram(program);
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+        throw Error(shaders.map(shader => gl.getShaderInfoLog(shader)).concat(gl.getProgramInfoLog(program)).join('\n'));
+      }
+      const uniforms = Object.fromEntries(
+        ['iResolution', 'iTime', 'iTimeDelta', 'iFrame', 'iChannel0'].map(name => [name, gl.getUniformLocation(program, name)]),
+      );
+      return { program, uniforms };
+    } catch (error) {
+      gl.deleteProgram(program);
+      throw error;
+    } finally {
+      for (const shader of shaders) gl.deleteShader(shader);
+    }
+  }
+
+  const sceneSrc = document.getElementById('scene').textContent;
+  const postSrc = document.getElementById('post').textContent;
+  const scenes = new Map();
+  const posts = new Map();
+  function variant(cache, source, defines) {
+    if (!cache.has(defines)) cache.set(defines, prog(HDR(defines) + source + FTR));
+    return cache.get(defines);
+  }
+
+  const requested = new URLSearchParams(location.search).get('q');
+  let q = Object.hasOwn(QUALITY, requested) ? requested : matchMedia('(pointer: coarse)').matches ? 'mobile' : 'low';
+  const qsel = document.getElementById('q');
+  qsel.value = q;
+  const vb = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, vb);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  const fbo = gl.createFramebuffer();
+  const maxTexture = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+  let tex = null, W = 0, H = 0, allocatedLevels = 0;
+  let mobileTier = 0, slowFrames = 0;
+
+  function resize(preset) {
+    const width = Math.max(1, cv.clientWidth), height = Math.max(1, cv.clientHeight);
+    const requestedScale = q === 'mobile' ? MOBILE_SCALES[mobileTier] : preset.scale * Math.min(devicePixelRatio || 1, 2);
+    const scale = Math.min(requestedScale, Math.sqrt(MAX_PIXELS / (width * height)), maxTexture / Math.max(width, height));
+    const w = Math.max(1, Math.floor(width * scale)), h = Math.max(1, Math.floor(height * scale));
+    const levels = Math.min(preset.mipLevels, 1 + Math.floor(Math.log2(Math.max(w, h))));
+    if (w === W && h === H && levels === allocatedLevels) return;
+    if (tex) gl.deleteTexture(tex);
+    tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texStorage2D(gl.TEXTURE_2D, levels, gl.RGBA16F, w, h);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, levels - 1);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw Error('Could not allocate the HDR framebuffer.');
+    cv.width = W = w;
+    cv.height = H = h;
+    allocatedLevels = levels;
+  }
+
+  function setU({ program, uniforms }, t, dt, frame) {
+    gl.useProgram(program);
+    gl.uniform3f(uniforms.iResolution, W, H, 1);
+    gl.uniform1f(uniforms.iTime, t);
+    gl.uniform1f(uniforms.iTimeDelta, dt);
+    gl.uniform1i(uniforms.iFrame, frame);
+    gl.uniform1i(uniforms.iChannel0, 0);
+  }
+
+  let playing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let t = 0, last = null, frame = 0, acc = 0, n = 0, pending = null, failed = false;
+  const scrub = document.getElementById('scrub'), playBtn = document.getElementById('play');
+  const updatePlayback = () => { playBtn.textContent = playing ? 'pause' : 'play'; };
+  function schedule() {
+    if (pending === null && !document.hidden && !failed) pending = requestAnimationFrame(loop);
+  }
+  function stopFrame() {
+    if (pending !== null) cancelAnimationFrame(pending);
+    pending = null;
+    last = null;
+    acc = n = slowFrames = 0;
+  }
+  function toggle() {
+    playing = !playing;
+    stopFrame();
+    updatePlayback();
+    schedule();
+  }
+  updatePlayback();
+  playBtn.onclick = toggle;
+  scrub.oninput = () => { t = Number(scrub.value); schedule(); };
+  qsel.onchange = () => {
+    q = qsel.value;
+    mobileTier = 0;
+    stopFrame();
+    schedule();
+  };
+  addEventListener('keydown', e => {
+    if (e.key === 'h' || e.key === 'H') { document.getElementById('ui').classList.toggle('hide'); document.getElementById('title').classList.toggle('hide'); document.getElementById('title').style.display = document.getElementById('ui').classList.contains('hide') ? 'none' : ''; }
+    if (e.key === 'f' || e.key === 'F') { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }
+    if (e.key === ' ' && !e.target.closest?.('button, input, select, a')) { e.preventDefault(); toggle(); }
+  });
+  function loop(now) {
+    pending = null;
+    if (document.hidden || failed) return;
+    const interval = last === null ? 0 : (now - last) / 1000;
+    last = now;
+    if (playing) t = (t + Math.min(interval, 0.1)) % LOOP_T;
+    const preset = QUALITY[q];
+    // Ignore shader startup and isolated slow frames. Steps only go downward during playback.
+    if (playing && q === 'mobile' && frame > 20 && mobileTier + 1 < MOBILE_SCALES.length) {
+      slowFrames = interval > 0.035 ? slowFrames + 1 : 0;
+      if (slowFrames === 12) {
+        mobileTier++;
+        slowFrames = 0;
+      }
+    }
+    try {
+      gl.activeTexture(gl.TEXTURE0);
+      resize(preset);
+      const scene = variant(scenes, sceneSrc, '#define AA ' + preset.aa + '\n' + preset.scene);
+      const post = variant(posts, postSrc, preset.post);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.viewport(0, 0, W, H);
+      setU(scene, t, 1 / 60, frame);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      setU(post, t, 1 / 60, frame);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    } catch (error) {
+      failed = true;
+      err(error.message);
+      return;
+    }
+    frame++;
+    if (playing && interval > 0) {
+      acc += interval;
+      n++;
+      if (acc >= 0.5) {
+        document.getElementById('fps').textContent = (n / acc).toFixed(1) + ' fps  ' + W + 'x' + H;
+        acc = n = 0;
+      }
+    } else {
+      document.getElementById('fps').textContent = W + 'x' + H;
+    }
+    const seconds = t.toFixed(2);
+    if (playing) scrub.value = seconds;
+    document.getElementById('tt').textContent = seconds + ' s';
+    if (playing) schedule();
+  }
+  addEventListener('resize', schedule);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stopFrame();
+    else schedule();
+  });
+  cv.addEventListener('webglcontextlost', event => {
+    event.preventDefault();
+    failed = true;
+    stopFrame();
+    err('Graphics context lost. Waiting for the browser to restore it…');
+  });
+  cv.addEventListener('webglcontextrestored', () => {
+    // Reset the invalidated WebGL handles and their event handlers together.
+    location.reload();
+  });
+  schedule();
+}
+try { boot(); } catch (error) { err(error.message); }
+</script></body></html>
