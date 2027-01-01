@@ -351,14 +351,46 @@ const loc = gl.getAttribLocation(pr, 'p');
 gl.enableVertexAttribArray(loc);
 gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
 const U = n => gl.getUniformLocation(pr, n);
-function resize() {
-  const d = Math.min(devicePixelRatio || 1, 2);
-  c.width = innerWidth * d;
-  c.height = innerHeight * d;
+// --- Step 3: Adaptive DPR ---
+// Start at min(devicePixelRatio, 2), capped at 2.2Mpx. If frames stay
+// >20ms for 30 consecutive frames, step resolution down (floor 0.75x CSS).
+// If frames stay <12ms for 240 frames and we're below the start level,
+// step back up. 90-frame cooldown after any change prevents oscillation.
+const DPR_FLOOR = 0.75, PIXEL_CAP = 2.2e6;
+let dprCeil = Math.min(devicePixelRatio || 1, 2);
+let dpr = dprCeil, slowFrames = 0, fastFrames = 0, dprCooldown = 0, frameMsEMA = 16;
+function applySize() {
+  let scale = Math.min(dpr, Math.sqrt(PIXEL_CAP / Math.max(innerWidth * innerHeight, 1)));
+  scale = Math.max(Math.min(scale, dprCeil), Math.min(DPR_FLOOR, dprCeil));
+  c.width = Math.max(1, Math.round(innerWidth * scale));
+  c.height = Math.max(1, Math.round(innerHeight * scale));
   gl.viewport(0, 0, c.width, c.height);
+  return scale;
+}
+let renderScale = 1;
+function resize() {
+  dprCeil = Math.min(devicePixelRatio || 1, 2);
+  dpr = Math.min(dpr, dprCeil);
+  renderScale = applySize();
 }
 addEventListener('resize', resize);
 resize();
+function adaptDPR(frameMs) {
+  frameMsEMA += (frameMs - frameMsEMA) * 0.05;
+  if (dprCooldown > 0) { dprCooldown--; slowFrames = fastFrames = 0; return; }
+  if (frameMs > 20) { slowFrames++; fastFrames = 0; }
+  else if (frameMs < 12) { fastFrames++; slowFrames = 0; }
+  else { slowFrames = fastFrames = 0; }
+  if (slowFrames >= 30 && dpr > DPR_FLOOR) {
+    dpr = Math.max(DPR_FLOOR, dpr * 0.8);
+    renderScale = applySize();
+    slowFrames = 0; dprCooldown = 90;
+  } else if (fastFrames >= 240 && dpr < dprCeil) {
+    dpr = Math.min(dprCeil, dpr * 1.18);
+    renderScale = applySize();
+    fastFrames = 0; dprCooldown = 90;
+  }
+}
 // --- Continuous Scroll-Coupled Interpolation ---
 const allSections = [...document.querySelectorAll('section')];
 const iorSlider = document.getElementById('ior'), abbeSlider = document.getElementById('abbe');
@@ -430,15 +462,17 @@ addEventListener('pointerup', release);
 addEventListener('pointercancel', release);
 
 // QA hook (read-only state for automated checks; no visual effect)
-window.__dispersionState = () => ({ target: {...target}, cur: {...cur}, pull: {...pull}, pullVel: {...pullVel}, pullT: {...pullT}, pullActive, drag });
+window.__dispersionState = () => ({ target: {...target}, cur: {...cur}, pull: {...pull}, pullVel: {...pullVel}, pullT: {...pullT}, pullActive, drag, dpr, dprCeil, renderScale, canvas: [c.width, c.height], frameMsEMA });
 
 let start = performance.now();
 let lastTime = start;
 (function frame(now) {
   requestAnimationFrame(frame);
   if (document.hidden) { lastTime = now; return; }
-  const dt = Math.min((now - lastTime) / 1000, 0.05); // clamp tab-switch
+  const rawMs = now - lastTime;
+  const dt = Math.min(rawMs / 1000, 0.05); // clamp tab-switch
   lastTime = now;
+  if (rawMs > 0 && rawMs < 250) adaptDPR(rawMs); // ignore tab-switch gaps
   sampleScrollProgress();
   const matAlpha = 1.0 - Math.exp(-dt / 0.22); // tau 0.22s, frame-rate independent
   cur.ior += (target.ior - cur.ior) * matAlpha;
