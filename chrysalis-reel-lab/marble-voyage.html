@@ -1,70 +1,218 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Chrysalis Marble Voyage — Jennipher Laura</title>
-<style>*{box-sizing:border-box}body{margin:0;background:#07060d;color:#f4eefc;font-family:Georgia,serif;overflow:hidden}
-#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
-.ui{position:fixed;left:20px;bottom:20px;z-index:2;pointer-events:none;text-shadow:0 2px 18px #000}
-h1{margin:0;font-size:clamp(28px,6vw,54px);font-weight:400;line-height:.95}.eyebrow{letter-spacing:.28em;text-transform:uppercase;font:700 11px system-ui;color:#f0b7d8}
-p{font:600 13px system-ui;color:#e8def5;max-width:340px;line-height:1.5}
-button{pointer-events:auto;background:#ffffff18;color:#fff;border:1px solid #ffffff44;border-radius:999px;padding:10px 16px;font:700 13px system-ui;backdrop-filter:blur(8px)}
-#hud{position:fixed;right:16px;top:16px;font:700 12px system-ui;background:#0d0a18aa;border:1px solid #ffffff2a;border-radius:999px;padding:8px 12px;z-index:2}
-@media(prefers-reduced-motion:reduce){}</style></head><body>
-<canvas id="gl" aria-label="A glowing marble travels a Chrysalis mandala track through portals"></canvas>
-<div id="hud">portal 1 / 7 · tone —</div>
-<div class="ui"><div class="eyebrow">Chrysalis · Marble Voyage</div><h1>Follow the marble</h1>
-<p>Drag to pull the track, tap a bumper to ring it. The marble triggers each petal portal as it falls and loops home.</p>
-<button id="sound">Sound on</button> <button id="replay">Replay voyage</button></div>
-<script>
-const c=document.getElementById('gl'),ctx=c.getContext('2d');let W,H,DPR;
-function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;c.width=W*DPR;c.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0)}addEventListener('resize',resize);resize();
-const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-// Track: Catmull-Rom through waypoints in world coords (x -1..1, y 0..7 downward)
-const pts=[[0.55,0.2],[-0.5,0.9],[0.45,1.7],[-0.55,2.5],[0.5,3.3],[-0.45,4.1],[0.55,4.9],[-0.3,5.7],[0.6,6.5],[0.75,7.2]];
-function catmull(p0,p1,p2,p3,t){const t2=t*t,t3=t2*t;return[0.5*((2*p1[0])+(-p0[0]+p2[0])*t+(2*p0[0]-5*p1[0]+4*p2[0]-p3[0])*t2+(-p0[0]+3*p1[0]-3*p2[0]+p3[0])*t3),0.5*((2*p1[1])+(-p0[1]+p2[1])*t+(2*p0[1]-5*p1[1]+4*p2[1]-p3[1])*t2+(-p0[1]+3*p1[1]-3*p2[1]+p3[1])*t3)]}
-function track(u){const n=pts.length-1,f=Math.min(u,0.9999)*n,i=Math.floor(f),t=f-i;return catmull(pts[Math.max(i-1,0)],pts[i],pts[i+1],pts[Math.min(i+2,n)],t)}
-const portals=pts.slice(1,8).map((p,i)=>({x:p[0],y:p[1],i,flash:0,note:[261.63,293.66,329.63,392,440,523.25,587.33][i],hex:i%2===0}));
-const palette=['#2ee6d6','#ff75d2','#f7d98a','#9b7bff','#ff65c8','#7ee8ff','#ffb36b'];
-let u=0,vel=0.018,parts=[],squash=0,camY=0,drag=null,pull={x:0,y:0},pullT={x:0,y:0},audio=null,sound=false,lastPortal=-1,start=performance.now();
-function tone(f){if(!sound||!audio)return;const o=audio.createOscillator(),g=audio.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(.18,audio.currentTime);g.gain.exponentialRampToValueAtTime(.0001,audio.currentTime+1.1);o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+1.15)}
-document.getElementById('sound').onclick=e=>{sound=!sound;if(sound&&!audio)audio=new (AudioContext||webkitAudioContext)();e.target.textContent=sound?'Sound off':'Sound on'};
-document.getElementById('replay').onclick=()=>{u=0;vel=0.018;lastPortal=-1};
-c.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY};c.setPointerCapture(e.pointerId);
- // tap bumper rings it
- const wx=(e.clientX-W/2)/(Math.min(W,H)*0.42),wy=camY+(e.clientY-H*0.42)/(Math.min(W,H)*0.42);
- portals.forEach(p=>{if(Math.hypot(p.x-wx,p.y-wy)<0.35){p.flash=1;tone(p.note)}})});
-c.addEventListener('pointermove',e=>{if(!drag)return;pullT.x=(e.clientX-drag.x)/W*0.6;pullT.y=(e.clientY-drag.y)/H*1.2});
-const end=()=>{drag=null;pullT={x:0,y:0}};addEventListener('pointerup',end);addEventListener('pointercancel',end);
-addEventListener('wheel',e=>{u=Math.max(0,Math.min(1,u+e.deltaY*0.00035))},{passive:true});
-function mandala(cx,cy,R,t,alpha){ctx.save();ctx.globalAlpha=alpha;for(let k=0;k<12;k++){const a=k*Math.PI/6+t*0.05;ctx.save();ctx.translate(cx,cy);ctx.rotate(a);const g=ctx.createLinearGradient(0,0,R,0);g.addColorStop(0,'rgba(46,230,214,.0)');g.addColorStop(.6,'rgba(255,117,210,.55)');g.addColorStop(1,'rgba(247,217,138,.9)');ctx.fillStyle=g;ctx.beginPath();ctx.ellipse(R*0.55,0,R*0.45,R*0.16,0,0,7);ctx.fill();ctx.restore()}
- ctx.strokeStyle='rgba(247,217,138,.8)';[.35,.62,.9].forEach(s=>{ctx.beginPath();ctx.arc(cx,cy,R*s,0,7);ctx.stroke()});ctx.restore()}
-function frame(now){requestAnimationFrame(frame);const t=(now-start)/1000;
- const L=window.__lab||{effSpeed:1,effHue:1,effGlow:1};c.style.filter=`hue-rotate(${(L.effHue-1)*40}deg) saturate(${L.effGlow})`;
- if(!reduced){const a=track(Math.min(1,u+.01)),b=track(Math.max(0,u-.01));const slope=(a[1]-b[1]); // downhill gravity
-  vel+= (slope*0.00055 + (0.020-vel)*0.012 + (L.beat||0)*0.0006)*L.effSpeed;vel=Math.max(.006,Math.min(.055,vel));
-  u+=vel*0.016*L.effSpeed;if(u>=1){u=0;vel=.018;lastPortal=-1}}
- pull.x+=(pullT.x-pull.x)*0.08;pull.y+=(pullT.y-pull.y)*0.08;
- const m=track(u);camY+=(m[1]-camY)*0.06;
- const S=Math.min(W,H)*0.42,ox=W/2+pull.x*W,oy=H*0.42+pull.y*H;
- const X=x=>ox+x*S,Y=y=>oy+(y-camY)*S;
- // bg nebula + grid + stars
- const bg=ctx.createRadialGradient(W*0.7,H*0.2,0,W/2,H/2,Math.max(W,H));bg.addColorStop(0,'#241040');bg.addColorStop(.55,'#0d0820');bg.addColorStop(1,'#07060d');ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
- ctx.strokeStyle='rgba(155,123,255,.14)';for(let gx=-2;gx<=2;gx+=.25){ctx.beginPath();ctx.moveTo(X(gx),0);ctx.lineTo(X(gx),H);ctx.stroke()}
- for(let i=0;i<90;i++){const sx=(i*137.5)%W,sy=((i*89.3 - camY*40)%H+H)%H;ctx.fillStyle=`rgba(255,255,255,${.25+.5*((i*7)%10)/10})`;ctx.fillRect(sx,sy,2,2)}
- mandala(X(0),Y(0.1),S*0.85,t,0.9); // ringed mandala planet at top
- // track ribbon
- ctx.lineCap='round';for(let pass=0;pass<2;pass++){ctx.beginPath();for(let s=0;s<=140;s++){const p=track(s/140),x=X(p[0]),y=Y(p[1]);s?ctx.lineTo(x,y):ctx.moveTo(x,y)}ctx.strokeStyle=pass?'rgba(255,255,255,.85)':'rgba(46,230,214,.35)';ctx.lineWidth=pass?3:14;ctx.stroke()}
- // portals / bumpers
- portals.forEach((p,i)=>{p.flash*=0.94;const x=X(p.x),y=Y(p.y),r=S*(0.20+p.flash*0.10);
-  ctx.save();ctx.translate(x,y);ctx.rotate(t*0.3*(i%2? -1:1));ctx.strokeStyle=palette[i];ctx.lineWidth=4+p.flash*5;ctx.shadowColor=palette[i];ctx.shadowBlur=18+p.flash*30;
-  ctx.beginPath();const sides=p.hex?6:24;for(let k=0;k<=sides;k++){const a=k/sides*Math.PI*2;k?ctx.lineTo(Math.cos(a)*r,Math.sin(a)*r):ctx.moveTo(Math.cos(a)*r,Math.sin(a)*r)}ctx.stroke();
-  ctx.strokeStyle='rgba(255,255,255,.7)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,0,r*0.55,0,7);ctx.stroke();ctx.restore();
-  if(Math.hypot(m[0]-p.x,m[1]-p.y)<0.22&&lastPortal!==i){lastPortal=i;p.flash=1;squash=1;tone(p.note);for(let k=0;k<42;k++){const an=Math.random()*6.283,sp=.12+Math.random()*.5;parts.push({x:p.x,y:p.y,vx:Math.cos(an)*sp,vy:Math.sin(an)*sp-.18,life:1,col:palette[i]})}document.getElementById('hud').textContent=`portal ${i+1} / 7 · ${Math.round(p.note)} Hz`}});
- // portal particles: gravity + drag
- parts=parts.filter(q=>q.life>0);parts.forEach(q=>{q.life-=.016;q.vy+=.55*.016;q.vx*=.985;q.vy*=.99;q.x+=q.vx*.016;q.y+=q.vy*.016;ctx.globalAlpha=Math.max(q.life,0);ctx.fillStyle=q.col;ctx.beginPath();ctx.arc(X(q.x),Y(q.y),2.2*q.life+ .6,0,7);ctx.fill()});ctx.globalAlpha=1;
- squash*=.90;
- // marble with trail + squash by speed
- for(let k=14;k>=0;k--){const p=track(Math.max(0,u-k*0.004)),r=S*0.055*(1-k/22);const g=ctx.createRadialGradient(X(p[0])-r*.3,Y(p[1])-r*.3,0,X(p[0]),Y(p[1]),r*2);g.addColorStop(0,'rgba(255,255,255,.95)');g.addColorStop(.4,palette[Math.max(lastPortal,0)]);g.addColorStop(1,'rgba(255,117,210,0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(X(p[0]),Y(p[1]),r*(k?1.4:1)*(1+squash*.18),0,7);ctx.fill();
-  if(k===0){ctx.globalCompositeOperation='lighter';ctx.fillStyle='rgba(255,40,90,.35)';ctx.beginPath();ctx.arc(X(p[0])-3,Y(p[1]),r,0,7);ctx.fill();ctx.fillStyle='rgba(40,220,255,.35)';ctx.beginPath();ctx.arc(X(p[0])+3,Y(p[1]),r,0,7);ctx.fill();ctx.globalCompositeOperation='source-over'}}
- window.__state={u,vel,particles:parts.length,camY,lastPortal,portals:portals.map(p=>p.flash)};
-}
-requestAnimationFrame(frame);
-</script><script src="controls.js"></script></body></html>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Chrysalis Marble Voyage 3D — Jennipher Laura</title>
+<style>body{margin:0;background:#05030d;color:#f4eefc;font-family:Georgia,serif;overflow:hidden}#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+h1{position:fixed;top:14px;left:18px;margin:0;font-weight:400;font-size:clamp(26px,6vw,44px);text-shadow:0 2px 18px #000;z-index:3;pointer-events:none}
+#hud{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:3;display:flex;gap:8px;font:700 13px system-ui}
+#hud span{background:#0d0a18cc;border:1px solid #ffffff2e;border-radius:999px;padding:7px 12px;backdrop-filter:blur(8px)}
+#bar{position:fixed;top:56px;left:50%;transform:translateX(-50%);width:min(420px,72vw);height:7px;background:#ffffff22;border-radius:99px;z-index:3}#bar i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#22d3ee,#e879c6,#facc15)}
+#msg{position:fixed;left:50%;bottom:118px;transform:translateX(-50%);z-index:3;font:700 15px system-ui;text-shadow:0 2px 12px #000;white-space:nowrap}
+#pad{position:fixed;left:14px;right:14px;bottom:16px;z-index:4;display:flex;justify-content:space-between;align-items:end;pointer-events:none}
+#pad .grp{display:flex;gap:10px;pointer-events:auto}
+#pad button{width:62px;height:62px;border-radius:50%;border:1px solid #ffffff44;background:#0d0a18b8;color:#fff;font:800 20px system-ui;backdrop-filter:blur(8px);touch-action:none}
+#pad button:active{background:#e879c6;color:#160a1c}#jump{width:78px;height:78px;font-size:14px}
+#tools{position:fixed;left:14px;bottom:96px;z-index:4;display:flex;gap:8px;flex-wrap:wrap;max-width:70vw}
+#tools button{background:#0d0a18cc;border:1px solid #ffffff3a;color:#fff;border-radius:999px;padding:8px 13px;font:700 12px system-ui;cursor:pointer}
+#load{position:fixed;inset:0;z-index:20;background:#05030d;display:grid;place-items:center;text-align:center}
+#load .ring{width:92px;height:92px;border-radius:50%;border:3px solid #ffffff22;border-top-color:#e879c6;animation:sp 1s linear infinite;margin:0 auto 16px}
+@keyframes sp{to{transform:rotate(360deg)}}#cursor{position:fixed;width:26px;height:26px;border:2px solid #e879c6;border-radius:50%;pointer-events:none;z-index:9;transform:translate(-50%,-50%);mix-blend-mode:screen}
+@media(max-width:640px){#hud{top:auto;bottom:176px}#bar{top:auto;bottom:164px}h1{font-size:25px}#msg{bottom:196px;font-size:13px}}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/","rapier":"https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/+esm"}}</script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script><script src="https://cdn.jsdelivr.net/npm/tone@15.1.22/build/Tone.js"></script></head><body>
+<canvas id="gl" aria-label="Playable 3D marble game: steer with arrows, WASD, tilt or on-screen pads"></canvas>
+<h1>Marble Voyage</h1>
+<div id="hud"><span id="score">◆ 0</span><span id="lives">♥♥♥</span><span id="time">0:00</span><span id="combo"></span></div>
+<div id="bar"><i id="prog"></i></div><div id="msg">Arrows / WASD / tilt — Space jumps</div>
+<div id="tools"><button id="pause">Pause</button><button id="restart">Restart</button><button id="tilt">Enable tilt</button><button id="sound">Sound on</button></div>
+<div id="pad"><div class="grp"><button data-k="left" aria-label="Left">◀</button><button data-k="down" aria-label="Brake">▼</button><button data-k="right" aria-label="Right">▶</button></div>
+<div class="grp"><button id="jump">JUMP</button></div></div>
+<div id="cursor"></div>
+<div id="load"><div><div class="ring"></div><div id="loadmsg">Loading Three.js + Rapier physics…</div></div></div>
+<script>addEventListener('error',e=>{var l=document.getElementById('load');if(l&&l.style.display!=='none')l.innerHTML='<div style="padding:24px">Could not start: '+e.message+'</div>';});</script>
+<script type="module">
+import * as THREE from 'three';
+import RAPIER from 'rapier';
+import {makeStage,mandalaTexture,Spring,tone,sweep,burst,ensureAudio,lab,PALETTE,reducedMotion} from './three-lab.js';
+// Marble Voyage 3D — Rapier rigid-body physics (gravity, restitution, friction,
+// CCD), spring camera, GSAP UI motion, Tone sound-mapped events, bloom post.
+// Touch/keys/tilt are scene-local; __lab audio only modulates glow/bloom.
+const $=id=>document.getElementById(id);
+await RAPIER.init();$('loadmsg').textContent='Building course…';
+const {scene,camera,composer,bloomPass,grade,adapt,renderer}=makeStage($('gl'),{bloom:.42});
+scene.background=new THREE.Color(0x07030f);
+scene.add(new THREE.HemisphereLight(0xbfd8ff,0x2a1040,.85));
+const sun=new THREE.DirectionalLight(0xfff1d6,2.4);sun.position.set(6,14,4);sun.castShadow=true;
+sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-16;sun.shadow.camera.right=16;sun.shadow.camera.top=16;sun.shadow.camera.bottom=-16;scene.add(sun);scene.add(sun.target);
+const glowLight=new THREE.PointLight(0xe879c6,13,18);scene.add(glowLight);
+const back=new THREE.Mesh(new THREE.PlaneGeometry(90,90),new THREE.MeshBasicMaterial({map:mandalaTexture(12,1024,265),transparent:true,opacity:.5}));
+back.position.set(0,4,-95);scene.add(back);
+{const n=900,p=new Float32Array(n*3);for(let i=0;i<n;i++){p[i*3]=(Math.random()-.5)*90;p[i*3+1]=Math.random()*36-8;p[i*3+2]=-Math.random()*110+8;}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(p,3));
+ scene.add(new THREE.Points(g,new THREE.PointsMaterial({color:0xcdbcf5,size:.09,transparent:true,opacity:.8})));}
+const world=new RAPIER.World({x:0,y:-14,z:0});world.timestep=1/120;
+const clickables=[],gems=[],bumpers=[],spinners=[],bursts=[];
+const START=new THREE.Vector3(0,2.2,4);let checkpoint=START.clone();
+function physBox(mesh,hx,hy,hz,{rest=.35,fric=.7}={}){
+ const body=world.createRigidBody(RAPIER.RigidBodyDesc.fixed()
+  .setTranslation(mesh.position.x,mesh.position.y,mesh.position.z)
+  .setRotation({x:mesh.quaternion.x,y:mesh.quaternion.y,z:mesh.quaternion.z,w:mesh.quaternion.w}));
+ world.createCollider(RAPIER.ColliderDesc.cuboid(hx,hy,hz).setRestitution(rest).setFriction(fric),body);}
+const trackMat=new THREE.MeshPhysicalMaterial({color:0x241448,roughness:.32,metalness:.1,clearcoat:.8,iridescence:.55,iridescenceIOR:1.3});
+const edgeMat=new THREE.MeshStandardMaterial({color:0x22d3ee,emissive:0x0e7490,emissiveIntensity:1.6,roughness:.3});
+function platform(x,y,z,w,d,tilt=0,color){const m=new THREE.Mesh(new THREE.BoxGeometry(w,.5,d),
+ color?new THREE.MeshPhysicalMaterial({color,roughness:.3,clearcoat:.7,iridescence:.4}):trackMat);
+ m.position.set(x,y,z);m.rotation.x=tilt;m.receiveShadow=true;m.castShadow=true;scene.add(m);physBox(m,w/2,.25,d/2);
+ for(const s of[-1,1]){const e=new THREE.Mesh(new THREE.BoxGeometry(.14,.34,d),edgeMat);
+  e.position.set(x+s*(w/2-.07),y+.32,z);e.rotation.x=tilt;scene.add(e);physBox(e,.07,.17,d/2,{rest:.5});}
+ return m;}
+function gem(x,y,z,i){const m=new THREE.Mesh(new THREE.OctahedronGeometry(.34),
+ new THREE.MeshPhysicalMaterial({color:PALETTE[i%8],emissive:PALETTE[i%8],emissiveIntensity:.85,roughness:.12,metalness:.1,clearcoat:1,iridescence:.8}));
+ m.position.set(x,y,z);m.castShadow=true;m.userData={kind:'gem',i};scene.add(m);clickables.push(m);
+ gems.push({m,taken:false,i,baseY:y});return m;}
+function bumper(x,y,z,i){const m=new THREE.Mesh(new THREE.CylinderGeometry(.62,.72,.9,28),
+ new THREE.MeshPhysicalMaterial({color:0xf43f5e,emissive:0x9f1239,emissiveIntensity:.7,roughness:.25,clearcoat:1}));
+ m.position.set(x,y,z);m.castShadow=true;m.userData={kind:'bumper',i};scene.add(m);clickables.push(m);
+ const cap=new THREE.Mesh(new THREE.SphereGeometry(.62,24,12,0,Math.PI*2,0,Math.PI/2),
+  new THREE.MeshPhysicalMaterial({color:0xfda4af,roughness:.15,clearcoat:1,iridescence:.7}));
+ cap.position.set(x,y+.45,z);scene.add(cap);
+ const body=world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(x,y,z));
+ world.createCollider(RAPIER.ColliderDesc.cylinder(.45,.66).setRestitution(1.55).setFriction(.05),body);
+ bumpers.push({m,cap,i,squash:0});}
+function portal(x,y,z,color){const m=new THREE.Mesh(new THREE.TorusGeometry(1.5,.13,18,64),
+ new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:2.2,roughness:.2}));
+ m.position.set(x,y,z);m.userData={kind:'portal',i:7};scene.add(m);clickables.push(m);return m;}
+let gi=0;const gemRow=(x,y,z,n,dx=0,dz=-1.6)=>{for(let i=0;i<n;i++)gem(x+dx*i,y,z+dz*i,gi++);};
+platform(0,0,2,7,14);gemRow(0,1.1,0,4);
+platform(0,-1.2,-11,6,9,.1);bumper(-1.6,-.3,-11,0);bumper(1.6,-.3,-13,1);gemRow(0,0,-10,3);
+platform(-2.4,-2.6,-21,4.4,8,-.06,0x123a4a);platform(2.4,-3.4,-29,4.4,8,.08,0x3a1245);gemRow(-2.4,-1.4,-19,3);gemRow(2.4,-2.2,-27,3);
+platform(0,-4.6,-39,6.4,11);
+{const tube=new THREE.Mesh(new THREE.CylinderGeometry(2.5,2.5,10,36,1,true),
+ new THREE.MeshPhysicalMaterial({color:0x9be7ff,transmission:renderer.software?0:.92,thickness:.4,roughness:.06,ior:1.45,dispersion:5,transparent:true,opacity:.55,side:THREE.DoubleSide}));
+ tube.rotation.x=Math.PI/2;tube.position.set(0,-2.2,-39);scene.add(tube);gemRow(0,-3.4,-35.5,5);}
+platform(0,-6,-50,7,9,.12);bumper(0,-5,-50,2);bumper(-2.2,-5.2,-53,3);bumper(2.2,-5.2,-53,4);gemRow(0,-4.6,-48,3);
+platform(0,-7.6,-60,5.4,8,-.1,0x123a2a);
+const spinner=new THREE.Mesh(new THREE.BoxGeometry(4.6,.34,.5),
+ new THREE.MeshStandardMaterial({color:0xfacc15,emissive:0xa16207,emissiveIntensity:1.1}));
+spinner.position.set(0,-6.6,-60);spinner.castShadow=true;scene.add(spinner);spinners.push(spinner);
+gemRow(0,-6.4,-58,3);
+platform(0,-9.2,-70,7,10);const pIn=portal(0,-7.4,-71,0x22d3ee),pOut=portal(0,-10.6,-84,0xe879c6);gemRow(-1.8,-8,-68,2,3.6,0);
+platform(0,-12.4,-86,8,12);
+const goal=portal(0,-10.6,-90,0xfacc15);goal.scale.setScalar(1.35);gemRow(0,-11.2,-84,4);
+const spikes=[];
+for(const [x,y,z] of [[-2,-8.9,-70],[2,-8.9,-70],[-2.6,-12.1,-86],[2.6,-12.1,-86]]){
+ const s=new THREE.Mesh(new THREE.ConeGeometry(.42,1.1,10),
+  new THREE.MeshStandardMaterial({color:0xe2e8f0,metalness:.85,roughness:.25}));
+ s.position.set(x,y+.55,z);s.castShadow=true;scene.add(s);spikes.push(s);}
+const marble=new THREE.Mesh(new THREE.SphereGeometry(.46,48,32),
+ new THREE.MeshPhysicalMaterial({map:mandalaTexture(12,512,300),roughness:.08,metalness:.05,clearcoat:1,
+  iridescence:.9,iridescenceIOR:1.35,emissive:0x3b0764,emissiveIntensity:.35}));
+marble.castShadow=true;scene.add(marble);
+const trail=new THREE.Mesh(new THREE.SphereGeometry(.5,24,16),
+ new THREE.MeshBasicMaterial({color:0xe879c6,transparent:true,opacity:.16,blending:THREE.AdditiveBlending,depthWrite:false}));
+scene.add(trail);
+const ballBody=world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(START.x,START.y,START.z)
+ .setLinearDamping(.12).setAngularDamping(.25).setCcdEnabled(true));
+world.createCollider(RAPIER.ColliderDesc.ball(.46).setRestitution(.42).setFriction(.85).setDensity(1.4),ballBody);
+const keys={};let tiltX=0,tiltZ=0,paused=false,sound=true;
+addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Space'){e.preventDefault();jump();}});
+addEventListener('keyup',e=>keys[e.code]=false);
+document.querySelectorAll('#pad button[data-k]').forEach(b=>{const k=b.dataset.k;
+ const on=e=>{e.preventDefault();keys[k]=true;ensureAudio();},off=()=>keys[k]=false;
+ b.addEventListener('pointerdown',on);b.addEventListener('pointerup',off);b.addEventListener('pointerleave',off);});
+$('jump').addEventListener('pointerdown',e=>{e.preventDefault();jump();});
+$('tilt').onclick=async()=>{try{if(window.DeviceOrientationEvent?.requestPermission)await DeviceOrientationEvent.requestPermission();
+ addEventListener('deviceorientation',e=>{tiltX=THREE.MathUtils.clamp((e.gamma||0)/28,-1,1);tiltZ=THREE.MathUtils.clamp(((e.beta||45)-45)/28,-1,1);});
+ $('msg').textContent='Tilt on — lean to steer';}catch(e){$('msg').textContent='Tilt unavailable here';}};
+$('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Resume':'Pause';};
+$('sound').onclick=async()=>{sound=!sound;if(sound)await ensureAudio();$('sound').textContent=sound?'Sound on':'Sound off';};
+addEventListener('pointerdown',()=>{if(sound)ensureAudio();});
+const ray=new THREE.Raycaster(),ptr=new THREE.Vector2();let downAt=0;
+$('gl').addEventListener('pointerdown',e=>{downAt=performance.now();});
+$('gl').addEventListener('pointerup',e=>{if(performance.now()-downAt>260)return;
+ ptr.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);ray.setFromCamera(ptr,camera);
+ const hit=ray.intersectObjects(clickables.filter(o=>o.visible),false)[0];if(!hit)return;
+ const u=hit.object.userData;bursts.push(burst(scene,hit.point,0xe879c6,26,2.6));
+ if(sound)tone(u.i??7,.8);if(window.gsap)gsap.fromTo(hit.object.scale,{x:1.35,y:1.35,z:1.35},{x:1,y:1,z:1,duration:.6,ease:'elastic.out(1,.4)'});});
+addEventListener('pointermove',e=>{const c=$('cursor');c.style.left=e.clientX+'px';c.style.top=e.clientY+'px';
+ grade.uniforms.uTouch.value.set(e.clientX/innerWidth,1-e.clientY/innerHeight);grade.uniforms.uTouchAmt.value=.8;});
+let score=0,lives=3,combo=0,comboT=0,elapsed=0,lap=1,grounded=0,coyote=0,jumpBuf=0,portalCd=0,hurtCd=0,won=false;
+function say(t){$('msg').textContent=t;if(window.gsap)gsap.fromTo('#msg',{scale:1.18,opacity:.4},{scale:1,opacity:1,duration:.45,ease:'back.out(2)'});}
+function respawn(){ballBody.setTranslation({x:checkpoint.x,y:checkpoint.y,z:checkpoint.z},true);
+ ballBody.setLinvel({x:0,y:0,z:-2},true);ballBody.setAngvel({x:0,y:0,z:0},true);}
+function restart(){score=0;lives=3;combo=0;elapsed=0;won=false;checkpoint=START.clone();
+ gems.forEach(g=>{g.taken=false;g.m.visible=true;});respawn();say('Lap '+lap+' — go!');}
+$('restart').onclick=restart;
+function jump(){jumpBuf=.16;}
+function hurt(why){if(hurtCd>0)return;hurtCd=1.2;lives--;combo=0;
+ if(sound)tone(-4,.9,'4n');bursts.push(burst(scene,marble.position,0xf43f5e,50,4));
+ if(lives<=0){say('Out of lives — restarting');lap=1;setTimeout(restart,900);}else{say(why+' — '+lives+' left');respawn();}}
+const camSpring=new Spring(26,9.5),lookSpring=new Spring(40,12);
+camera.position.set(0,6,13);camSpring.x.copy(camera.position);lookSpring.x.set(0,1,-4);
+$('load').style.display='none';say('Arrows / WASD / tilt — Space jumps');
+if(window.gsap&&!reducedMotion)gsap.from('h1',{y:-30,opacity:0,duration:.9,ease:'power3.out'});
+window.__state={get score(){return score},get lives(){return lives},get pos(){return marble.position.toArray()},
+ get gems(){return gems.filter(g=>g.taken).length+'/'+gems.length},three:THREE.REVISION,physics:'rapier'};
+const clock=new THREE.Clock();let acc=0;
+function frame(){requestAnimationFrame(frame);const dt=Math.min(clock.getDelta(),.05),t=clock.elapsedTime,L=lab();
+ adapt(dt);grade.uniforms.uTime.value=t;grade.uniforms.uBeat.value=L.beat||0;
+ grade.uniforms.uGlow.value=.92+(L.effGlow-1)*.25;grade.uniforms.uHue.value=(L.effHue-1)*.35+t*.01;
+ grade.uniforms.uTouchAmt.value*=.94;bloomPass.strength=.42+(L.bass||0)*.9+(L.beat||0)*.35;
+ if(!paused){elapsed+=dt;acc+=dt;
+  const left=keys.ArrowLeft||keys.KeyA||keys.left,right=keys.ArrowRight||keys.KeyD||keys.right;
+  const fwd=keys.ArrowUp||keys.KeyW,backK=keys.ArrowDown||keys.KeyS||keys.down;
+  const ax=((right?1:0)-(left?1:0))+tiltX,az=((backK?1:0)-(fwd?1:0))+tiltZ-.55;
+  let p=ballBody.translation(),v=ballBody.linvel();
+  const hit=world.castRay(new RAPIER.Ray({x:p.x,y:p.y,z:p.z},{x:0,y:-1,z:0}),.62,true);
+  grounded=hit?grounded+dt:0;coyote=hit?.14:Math.max(0,coyote-dt);jumpBuf=Math.max(0,jumpBuf-dt);
+  if(jumpBuf>0&&coyote>0){ballBody.applyImpulse({x:0,y:5.6,z:0},true);jumpBuf=0;coyote=0;
+   if(sound)tone(9,.55);bursts.push(burst(scene,marble.position,0x22d3ee,18,1.8));}
+  const F=grounded?26:15;
+  ballBody.applyImpulse({x:ax*F*dt,y:0,z:az*F*.82*dt},true);
+  const sp=Math.hypot(v.x,v.z);if(sp>13)ballBody.setLinvel({x:v.x*13/sp,y:v.y,z:v.z*13/sp},true);
+  while(acc>=1/120){world.step();acc-=1/120;}
+  p=ballBody.translation();const q=ballBody.rotation();
+  marble.position.set(p.x,p.y,p.z);marble.quaternion.set(q.x,q.y,q.z,q.w);
+  trail.position.lerp(marble.position,.35);trail.scale.setScalar(1+sp*.03);
+  glowLight.position.copy(marble.position).add(new THREE.Vector3(0,1.6,1.5));
+  glowLight.intensity=11+(L.bass||0)*46;
+  if(p.z<-34&&checkpoint.z>-34){checkpoint.set(0,-3,-36);say('Checkpoint — glass tunnel');if(sound)tone(5,.7);}
+  if(p.z<-56&&checkpoint.z>-56){checkpoint.set(0,-6.2,-58);say('Checkpoint — spinner');if(sound)tone(7,.7);}
+  if(p.z<-80&&checkpoint.z>-80){checkpoint.set(0,-11,-83);say('Checkpoint — final run');if(sound)tone(9,.7);}
+  comboT-=dt;if(comboT<0)combo=0;
+  for(const g of gems){if(g.taken)continue;g.m.rotation.y+=dt*2.4;g.m.position.y=g.baseY+Math.sin(t*2.6+g.i)*.14;
+   if(marble.position.distanceTo(g.m.position)<1.05){g.taken=true;g.m.visible=false;combo++;comboT=2.4;
+    score+=100+combo*25;if(sound)tone(g.i+combo,.75);
+    bursts.push(burst(scene,g.m.position,PALETTE[g.i%8],34,3));
+    $('combo').textContent=combo>1?'×'+combo+' combo':'';}}
+  for(const b of bumpers){b.squash=Math.max(0,b.squash-dt*3);
+   const d=Math.hypot(p.x-b.m.position.x,p.z-b.m.position.z);
+   if(d<1.25&&Math.abs(p.y-b.m.position.y)<1.3&&b.squash<=0){b.squash=1;score+=50;
+    if(sound)tone(2+b.i,.9);bursts.push(burst(scene,b.m.position,0xfda4af,30,3.2));}
+   const s=1+Math.sin(b.squash*Math.PI)*.28;b.m.scale.set(s,1/Math.sqrt(s),s);b.cap.scale.setScalar(s);}
+  spinner.rotation.y+=dt*1.7;
+  {const d=Math.hypot(p.x-spinner.position.x,p.z-spinner.position.z);
+   if(d<2.4&&Math.abs(p.y-spinner.position.y)<.8){const a=spinner.rotation.y;
+    ballBody.applyImpulse({x:Math.cos(a)*2.6,y:1.1,z:-Math.sin(a)*2.6},true);}}
+  portalCd-=dt;pIn.rotation.z+=dt*1.4;pOut.rotation.z-=dt*1.4;goal.rotation.z+=dt*.9;
+  if(portalCd<=0&&marble.position.distanceTo(pIn.position)<1.5){portalCd=2;
+   ballBody.setTranslation({x:0,y:-10.8,z:-85},true);ballBody.setLinvel({x:0,y:0,z:-6},true);
+   if(sound)sweep(true);say('Portal!');bursts.push(burst(scene,pOut.position,0xe879c6,64,4.4));}
+  hurtCd-=dt;
+  for(const s of spikes)if(marble.position.distanceTo(s.position)<.85)hurt('Spikes');
+  if(p.y<-17||p.y<checkpoint.y-9)hurt('Off the course');
+  if(!won&&marble.position.distanceTo(goal.position)<1.9){won=true;score+=1000+Math.max(0,600-Math.floor(elapsed)*5);
+   if(sound){sweep(true);[0,4,7,12].forEach((n,i)=>setTimeout(()=>tone(n,.9,'4n'),i*130));}
+   bursts.push(burst(scene,goal.position,0xfacc15,90,5.4));
+   say('🏆 Lap '+lap+' clear! Score '+score);lap++;setTimeout(restart,2600);}
+  $('score').textContent='◆ '+score;$('lives').textContent='♥'.repeat(Math.max(0,lives))||'—';
+  $('time').textContent=Math.floor(elapsed/60)+':'+String(Math.floor(elapsed%60)).padStart(2,'0');
+  $('prog').style.width=THREE.MathUtils.clamp((4-p.z)/94*100,0,100)+'%';
+  const camT=new THREE.Vector3(p.x*.72,p.y+5.4,p.z+10.5);
+  camera.position.copy(camSpring.step(camT,dt));
+  camera.lookAt(lookSpring.step(new THREE.Vector3(p.x,p.y+.4,p.z-4.5),dt));
+  sun.position.set(p.x+6,p.y+14,p.z+4);sun.target.position.copy(marble.position);
+ }
+ for(let i=bursts.length-1;i>=0;i--)if(!bursts[i].update(dt))bursts.splice(i,1);
+ composer.render();}
+frame();
+</script>
+<script src="./controls.js"></script></body></html>

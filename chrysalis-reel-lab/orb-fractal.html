@@ -1,152 +1,145 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Chrysalis Orb Fractal — Jennipher Laura</title>
-<style>body{margin:0;background:#05030d;color:#f4eefc;font-family:Georgia,serif;overflow:hidden}#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}.ui{position:fixed;left:16px;right:16px;bottom:16px;z-index:2;background:#0d0a18cc;border:1px solid #ffffff2a;border-radius:18px;padding:12px 16px;backdrop-filter:blur(10px);font:600 13px system-ui}h1{position:fixed;top:18px;left:20px;margin:0;font-weight:400;font-size:clamp(28px,7vw,52px);text-shadow:0 2px 20px #000;z-index:2}label{display:flex;justify-content:space-between;gap:12px;margin:6px 0}input{flex:1;accent-color:#e879c6}</style></head><body>
-<canvas id="gl" aria-label="Glass orb cluster refracting a fractal mandala, chromatic dispersion"></canvas><h1>Chrysalis<br>Orb Fractal</h1>
-<div class="ui"><label>Flow <input id="flow" type="range" min="0" max="2" step="0.01" value="1"></label><label>Hue race <input id="hue" type="range" min="0" max="2" step="0.01" value="1"></label><label>Orb spread <input id="spread" type="range" min="0.4" max="1.6" step="0.01" value="1"></label><div>Drag to steer · original shader, SDR web (no HDR claim)</div></div>
-<script>
-// Orb Fractal — analytic glass spheres with true entry+exit refraction,
-// 3-wavelength dispersion, Schlick Fresnel, TIR fallback. Jennipher Laura / MelodicBloom
-const c=document.getElementById('gl'),gl=c.getContext('webgl2');
-const vs=`#version 300 es
-in vec2 p;void main(){gl_Position=vec4(p,0.,1.);}`;
-const fs=`#version 300 es
-precision highp float;out vec4 o;
-uniform vec2 R,P;uniform float T,FLOW,HUE,SPREAD,GLOW,SYM,BASS,MID,TREB,TWIST;
-vec3 palS(float t){vec3 c=.5+.5*cos(6.2831*(t+vec3(0.,.33,.67)));
- float l=dot(c,vec3(.299,.587,.114));return clamp(mix(vec3(l),c,1.45),0.,1.35);}
-float hash21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-vec3 mandala2(vec2 p,float t){float r=length(p),a=atan(p.y,p.x);
- float pet=.5+.5*cos(a*SYM+sin(r*6.-t*.4)*1.6);
- float pet2=.5+.5*cos(a*SYM*2.-r*9.+t*.3);
- float ring=.5+.5*cos(r*30.-t*.8+pet*4.);
- vec3 col=mix(vec3(.04,.01,.10),vec3(.0,.42,.50),smoothstep(1.25,.05,r));
- col=mix(col,palS(.83+t*.03),smoothstep(.62,.98,pet)*smoothstep(.35,.95,ring)*.85);
- col=mix(col,palS(.08+t*.03),pow(ring,5.)*.7*smoothstep(1.05,.15,r));
- col+=palS(.55+t*.04)*pow(pet2,8.)*pow(ring,3.)*.9*smoothstep(1.1,.2,r);
- col+=vec3(1.,.85,.6)*pow(max(0.,1.-r*2.6),2.)*.8;return col;}
-// environment the glass reflects / refracts: kaleido fractal tunnel by direction
-vec3 env(vec3 d,float t){
- float a=atan(d.y,d.x),r=length(d.xy);
- float seg=6.2831/SYM;float fa=abs(mod(a,seg)-seg*.5);
- float z=1./(r+.28)+t*.32*FLOW;
- vec2 g=vec2(fa*3.2,z*.75);float lace=0.;
- for(int i=0;i<5;i++){g=abs(g)-.55;g*=1.34;lace+=exp(-abs(g.x+g.y)*5.5)*.26;}
- vec3 col=palS(z*.07+t*.055*HUE)*lace*1.12;
- col+=mandala2(d.xy*1.7/(.38+r),t)*.55/(1.+r*1.4);
- col+=palS(a*.16+.62+t*.04*HUE)*pow(max(-d.z,0.),2.)*.30;
- return col;}
-// backdrop plane the refracted ray lands on (real parallax through the orb)
-vec3 backPattern(vec2 p,float t){
- vec3 col=mandala2(p*1.25,t)*1.15;
- float rib=sin(p.x*2.4+t*.8*FLOW)*.30+cos(p.x*4.6-t*.55)*.07;
- col+=palS(p.x*.22+t*.11*HUE)*exp(-abs(p.y-rib)*14.)*.8;
- col+=palS(p.x*.22+.45+t*.11*HUE)*exp(-abs(p.y+rib*.8)*16.)*.6;
- return col;}
-vec3 orbPos(int i,float t){float fi=float(i);
- float ang=fi*2.39996+t*.22*FLOW+TWIST*.6;
- float rad=(.22+.27*sqrt(fi))*SPREAD;
- return vec3(cos(ang)*rad,sin(ang*1.3)*rad*.92+sin(t*.7*FLOW+fi)*.045,sin(ang)*.55);}
-float orbRad(int i){return (.20+.07*sin(float(i)*12.9)*.5+.035)*(1.+BASS*.07);}
-// refract through one sphere: entry + chord + exit (TIR -> reflect)
-vec3 refractThrough(vec3 ro,vec3 rd,vec3 ctr,float rad,float ior,
-                    out vec3 exitPos,out vec3 exitN,out float chord){
- vec3 oc=ro-ctr;float b=dot(oc,rd);float cc=dot(oc,oc)-rad*rad;
- float t=-b-sqrt(max(b*b-cc,0.));
- vec3 pos=ro+rd*t;vec3 n=normalize(pos-ctr);
- vec3 rdIn=refract(rd,n,1./ior);
- chord=-2.*dot(pos-ctr,rdIn);
- exitPos=pos+rdIn*chord;exitN=normalize(exitPos-ctr);
- vec3 rdOut=refract(rdIn,exitN,ior);
- if(dot(rdOut,rdOut)<.001)rdOut=reflect(rdIn,exitN); // total internal reflection
- return rdOut;}
-vec3 sampleThrough(vec3 exitPos,vec3 rdOut,float t){
- if(rdOut.z<-.02){float tp=(-1.6-exitPos.z)/rdOut.z;
-   vec3 hp=exitPos+rdOut*tp;
-   return mix(backPattern(hp.xy,t),env(rdOut,t),.35);}
- return env(rdOut,t);}
-vec3 aces(vec3 x){return clamp(x*(2.51*x+.03)/(x*(2.43*x+.59)+.14),0.,1.);}
-void main(){vec2 uv=(gl_FragCoord.xy*2.-R)/min(R.x,R.y);
- float t=T;
- vec3 ro=vec3(P.x*.55,P.y*.55,2.65);
- vec3 rd=normalize(vec3(uv,1.9));
- vec3 col=env(rd,t)*.92;
- // backdrop point for caustics
- vec3 bp=ro+rd*((-1.6-ro.z)/rd.z);
- // chromatic caustic rings each orb throws on the backdrop
- for(int i=0;i<20;i++){vec3 ctr=orbPos(i,t);float rad=orbRad(i);
-   vec2 cc2=ctr.xy+vec2(.34,-.42)*(ctr.z+1.6)*.42;
-   float d=length(bp.xy-cc2);
-   vec3 ring=vec3(exp(-abs(d-rad*1.02)*26.),exp(-abs(d-rad*1.14)*26.),exp(-abs(d-rad*1.27)*26.));
-   col+=ring*palS(float(i)*.13+t*.06*HUE)*(.35+BASS*.8)*GLOW;
-   col+=palS(float(i)*.13+.5)*exp(-d*d*22.)*.10;}
- // nearest glass sphere
- float bestT=1e5;int bestI=-1;vec3 bestCtr=vec3(0.);float bestRad=0.;
- for(int i=0;i<20;i++){vec3 ctr=orbPos(i,t);float rad=orbRad(i);
-   vec3 oc=ro-ctr;float b=dot(oc,rd);float cc=dot(oc,oc)-rad*rad;float h=b*b-cc;
-   if(h>0.){float tt=-b-sqrt(h);if(tt>0.&&tt<bestT){bestT=tt;bestI=i;bestCtr=ctr;bestRad=rad;}}}
- if(bestI>=0){
-   vec3 pos=ro+rd*bestT;vec3 n=normalize(pos-bestCtr);
-   float cosT=max(dot(-rd,n),0.);
-   float F0=.0426; // ((1-1.52)/(1+1.52))^2
-   float fres=F0+(1.-F0)*pow(1.-cosT,5.); // Schlick
-   vec3 refl=env(reflect(rd,n),t)*1.35;
-   // dispersion: three wavelengths, IOR spread widened by treble
-   float disp=.05*(1.+TREB*1.6);
-   vec3 ior=vec3(1.52-disp,1.52,1.52+disp);
-   vec3 eP,eN;float chord;
-   vec3 dR=refractThrough(ro,rd,bestCtr,bestRad,ior.x,eP,eN,chord);
-   vec3 sR=sampleThrough(eP,dR,t);
-   vec3 dG=refractThrough(ro,rd,bestCtr,bestRad,ior.y,eP,eN,chord);
-   vec3 sG=sampleThrough(eP,dG,t);
-   vec3 dB=refractThrough(ro,rd,bestCtr,bestRad,ior.z,eP,eN,chord);
-   vec3 sB=sampleThrough(eP,dB,t);
-   vec3 transmitted=vec3(sR.r,sG.g,sB.b)*1.30;
-   // absorption tint along the chord
-   vec3 tint=palS(float(bestI)*.13+t*.06*HUE);
-   transmitted*=mix(vec3(1.),tint,.38)*exp(-chord*.55);
-   // caustic-ish internal focus: exit hemisphere toward the key light flares
-   vec3 ld=normalize(vec3(-.45,.7,.55));
-   float focus=pow(max(dot(eN,normalize(vec3(.45,-.65,.5))),0.),5.);
-   transmitted+=tint*focus*(.9+BASS*1.6);
-   vec3 glass=mix(transmitted,refl,clamp(fres*1.6,0.,1.));
-   glass+=vec3(1.)*pow(max(dot(reflect(rd,n),ld),0.),140.)*1.6;
-   glass+=palS(.85+t*.05*HUE)*pow(max(dot(reflect(rd,n),normalize(vec3(.6,-.4,.5))),0.),36.)*.55;
-   glass+=tint*pow(1.-cosT,3.)*.85; // rim
-   col=glass;
- }
- col*=GLOW*(1.+BASS*.4);
- col=aces(col*1.10);
- float l=dot(col,vec3(.299,.587,.114));col=mix(vec3(l),col,1.20);
- col*=1.-.30*pow(length(uv)*.60,2.4);
- col+=(hash21(gl_FragCoord.xy)-.5)*.012;
- o=vec4(clamp(col,0.,1.),1.);}`;
-function sh(ty,s){const x=gl.createShader(ty);gl.shaderSource(x,s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(x));return x}
-const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,vs));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(pr);gl.useProgram(pr);
-const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
-const loc=gl.getAttribLocation(pr,'p');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
-const U=n=>gl.getUniformLocation(pr,n);
-let scale=Math.min(devicePixelRatio||1,1.5);const scaleCap=scale;
-function resize(){c.width=Math.round(innerWidth*scale);c.height=Math.round(innerHeight*scale);gl.viewport(0,0,c.width,c.height)}
-addEventListener('resize',resize);resize();
-let pull={x:0,y:0},target={x:0,y:0},drag=false;const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-c.addEventListener('pointerdown',e=>{drag=true;c.setPointerCapture(e.pointerId)});
-c.addEventListener('pointermove',e=>{if(drag)target={x:(e.clientX/innerWidth-.5),y:-(e.clientY/innerHeight-.5)}});
-addEventListener('pointerup',()=>{drag=false;target={x:0,y:0}});
-let acc=reduced?4:0,last=performance.now(),frameMs=16,frames=0;
-(function frame(now){requestAnimationFrame(frame);const rawDt=(now-last)/1000;last=now;
- frameMs=frameMs*.92+Math.min(rawDt*1000,100)*.08;
- if(++frames>=40){frames=0;
-   if(frameMs>21&&scale>.55){scale=Math.max(.55,scale*.82);resize()}
-   else if(frameMs<11.5&&scale<scaleCap){scale=Math.min(scaleCap,scale*1.12);resize()}}
- if(!reduced&&!document.hidden)acc+=Math.min(.05,rawDt);
- pull.x+=(target.x-pull.x)*.07;pull.y+=(target.y-pull.y)*.07;
- const L=window.__lab||{effSpeed:1,effHue:1,effGlow:1,effTwist:0,symmetry:12,bass:0,mid:0,treble:0};
- gl.uniform2f(U('R'),c.width,c.height);gl.uniform2f(U('P'),pull.x,pull.y);
- gl.uniform1f(U('T'),acc);
- gl.uniform1f(U('FLOW'),+flow.value*L.effSpeed);gl.uniform1f(U('HUE'),+hue.value*L.effHue);
- gl.uniform1f(U('SPREAD'),+spread.value*(1+(L.effTwist||0)*.2));
- gl.uniform1f(U('GLOW'),L.effGlow);gl.uniform1f(U('SYM'),L.symmetry);
- gl.uniform1f(U('BASS'),L.bass);gl.uniform1f(U('MID'),L.mid);gl.uniform1f(U('TREB'),L.treble);
- gl.uniform1f(U('TWIST'),L.effTwist||0);
- gl.drawArrays(gl.TRIANGLES,0,3);window.__state={t:acc,scale,frameMs}})(performance.now());
-</script><script src="controls.js"></script></body></html>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Chrysalis Orb Fractal 3D — Jennipher Laura</title>
+<style>body{margin:0;background:#05030d;color:#f4eefc;font-family:Georgia,serif;overflow:hidden}#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+h1{position:fixed;top:16px;left:20px;margin:0;font-weight:400;font-size:clamp(28px,7vw,52px);text-shadow:0 2px 20px #000;z-index:3;pointer-events:none}
+.ui{position:fixed;left:16px;bottom:16px;z-index:4;width:min(340px,calc(100vw - 32px));background:#0d0a18cc;border:1px solid #ffffff2a;border-radius:18px;padding:12px 16px;backdrop-filter:blur(10px);font:600 13px system-ui}
+.ui label{display:flex;justify-content:space-between;gap:12px;margin:6px 0}.ui input{flex:1;accent-color:#e879c6}
+#paints{display:flex;gap:8px;margin:10px 0 4px;flex-wrap:wrap}
+#paints button{width:34px;height:34px;border-radius:50%;border:2px solid #ffffff55;cursor:pointer}
+#paints button.on{border-color:#fff;transform:scale(1.18)}
+#hint{opacity:.55;font-weight:500}
+#load{position:fixed;inset:0;z-index:20;background:#05030d;display:grid;place-items:center;text-align:center}
+#load .ring{width:92px;height:92px;border-radius:50%;border:3px solid #ffffff22;border-top-color:#22d3ee;animation:sp 1s linear infinite;margin:0 auto 16px}
+@keyframes sp{to{transform:rotate(360deg)}}#cursor{position:fixed;width:26px;height:26px;border:2px solid #22d3ee;border-radius:50%;pointer-events:none;z-index:9;transform:translate(-50%,-50%);mix-blend-mode:screen}
+@media(max-width:640px){.ui{bottom:12px;max-height:38vh;overflow:auto}}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"}}</script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script><script src="https://cdn.jsdelivr.net/npm/tone@15.1.22/build/Tone.js"></script></head><body>
+<canvas id="gl" aria-label="3D glass orb cluster with dispersion and iridescence; tap orbs to ring and paint them"></canvas>
+<h1>Chrysalis<br>Orb Fractal</h1>
+<div class="ui"><label>Flow <input id="flow" type="range" min="0" max="2" step="0.01" value="1"></label>
+<label>Hue race <input id="hue" type="range" min="0" max="2" step="0.01" value="1"></label>
+<label>Orb spread <input id="spread" type="range" min="0.4" max="1.7" step="0.01" value="1"></label>
+<label>Dispersion <input id="disp" type="range" min="0" max="14" step="0.1" value="7"></label>
+<div id="paints" aria-label="Paint palette"></div>
+<div id="hint">Drag to orbit · pinch to dolly · tap an orb to ring + paint it · double-tap resets</div></div>
+<div id="cursor"></div>
+<div id="load"><div><div class="ring"></div><div>Loading Three.js optics…</div></div></div>
+<script>addEventListener('error',e=>{var l=document.getElementById('load');if(l&&l.style.display!=='none')l.innerHTML='<div style="padding:24px">Could not start: '+e.message+'</div>';});</script>
+<script type="module">
+import * as THREE from 'three';
+import {makeStage,mandalaTexture,Spring,tone,burst,ensureAudio,lab,PALETTE,reducedMotion} from './three-lab.js';
+// Orb Fractal 3D — MeshPhysicalMaterial transmission with IOR, thickness,
+// dispersion (Cauchy-style spectral split in the physical shader), iridescence
+// thin-film, clearcoat; spring-mass orb impulses; Tone pitch ∝ 1/radius.
+// Touch orbit/paint is scene-local; __lab audio only drives glow/bass pulse.
+const $=id=>document.getElementById(id);
+const {scene,camera,composer,bloomPass,grade,adapt,renderer}=makeStage($('gl'),{bloom:.45});
+scene.background=new THREE.Color(0x07030f);
+scene.add(new THREE.HemisphereLight(0xbfd8ff,0x2a1040,.7));
+const key=new THREE.DirectionalLight(0xfff1d6,2.6);key.position.set(5,8,6);key.castShadow=true;scene.add(key);
+const rim=new THREE.PointLight(0xe879c6,26,30);rim.position.set(-6,2,-4);scene.add(rim);
+const fill=new THREE.PointLight(0x22d3ee,18,30);fill.position.set(6,-3,5);scene.add(fill);
+// mandala backdrop + floor caustic disc + ribbons + dust
+const back=new THREE.Mesh(new THREE.PlaneGeometry(34,34),
+ new THREE.MeshBasicMaterial({map:mandalaTexture(12,1024,275),transparent:true,opacity:.32}));
+back.position.z=-9;scene.add(back);
+const floor=new THREE.Mesh(new THREE.CircleGeometry(7.5,64),
+ new THREE.MeshPhysicalMaterial({map:mandalaTexture(18,1024,210),roughness:.25,metalness:.1,clearcoat:1,transparent:true,opacity:.45}));
+floor.rotation.x=-Math.PI/2;floor.position.y=-3.6;floor.receiveShadow=true;scene.add(floor);
+const ribbons=[];
+for(let r=0;r<3;r++){const pts=[];for(let i=0;i<=90;i++){const a=i/90*Math.PI*2;
+  pts.push(new THREE.Vector3(Math.cos(a)*(4.6+r*.55),Math.sin(a*3+r)*1.15,Math.sin(a)*(2.2+r*.4)-.6));}
+ const tube=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts,true),180,.045,8,true),
+  new THREE.MeshStandardMaterial({color:PALETTE[r*2],emissive:PALETTE[r*2],emissiveIntensity:.65,roughness:.3}));
+ scene.add(tube);ribbons.push(tube);}
+{const n=700,p=new Float32Array(n*3);for(let i=0;i<n;i++){p[i*3]=(Math.random()-.5)*20;p[i*3+1]=(Math.random()-.5)*12;p[i*3+2]=(Math.random()-.5)*10-1;}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(p,3));
+ scene.add(new THREE.Points(g,new THREE.PointsMaterial({color:0xe9d5ff,size:.05,transparent:true,opacity:.75,blending:THREE.AdditiveBlending})));}
+// orb cluster: golden-angle spiral, spring home + impulse offsets
+const group=new THREE.Group();scene.add(group);
+const orbs=[],bursts=[];const N=28;
+const sphereGeo=new THREE.SphereGeometry(1,48,32);
+for(let i=0;i<N;i++){const fi=i,ang=fi*2.39996,rad=.32+.34*Math.sqrt(fi);
+ const home=new THREE.Vector3(Math.cos(ang)*rad,Math.sin(ang*1.3)*rad*.72,Math.sin(ang)*1.15);
+ const r=.30+.34*Math.abs(Math.sin(fi*12.9))*(1-fi/(N*2.2));
+ const mat=new THREE.MeshPhysicalMaterial({color:PALETTE[i%8],transmission:(i<3&&!renderer.software)?.85:0,transparent:true,opacity:i<3?1:.86,thickness:r*2.4,
+  roughness:.14,metalness:0,ior:1.52,dispersion:7,iridescence:.85,iridescenceIOR:1.32,
+  clearcoat:1,clearcoatRoughness:.08,emissive:PALETTE[i%8],emissiveIntensity:.025,
+  attenuationColor:new THREE.Color(PALETTE[i%8]),attenuationDistance:1.6}); // Beer-Lambert-ish absorption
+ const m=new THREE.Mesh(sphereGeo,mat);m.scale.setScalar(r);m.position.copy(home);
+ m.castShadow=true;m.userData={i,r};group.add(m);
+ orbs.push({m,home,r,off:new THREE.Vector3(),vel:new THREE.Vector3(),i});}
+// paint palette
+let paint=PALETTE[1];
+PALETTE.forEach((c,i)=>{const b=document.createElement('button');b.style.background='#'+c.toString(16).padStart(6,'0');
+ b.title='Paint';if(i===1)b.className='on';
+ b.onclick=()=>{paint=c;document.querySelectorAll('#paints button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
+  ensureAudio();tone(i,.6);};$('paints').appendChild(b);});
+// orbit spring + pinch dolly (touch channel, separate from audio)
+let yaw=0,pitch=.12,yawV=0,pitchV=0,dolly=13.5,dollyT=13.5,dragging=false,lx=0,ly=0,downAt=0,moved=0;
+const pointers=new Map();let pinchD=0;
+const cv=$('gl');
+cv.addEventListener('pointerdown',e=>{pointers.set(e.pointerId,[e.clientX,e.clientY]);dragging=true;moved=0;
+ lx=e.clientX;ly=e.clientY;downAt=performance.now();ensureAudio();cv.setPointerCapture(e.pointerId);});
+cv.addEventListener('pointermove',e=>{const c=$('cursor');c.style.left=e.clientX+'px';c.style.top=e.clientY+'px';
+ grade.uniforms.uTouch.value.set(e.clientX/innerWidth,1-e.clientY/innerHeight);grade.uniforms.uTouchAmt.value=.7;
+ if(!pointers.has(e.pointerId))return;pointers.set(e.pointerId,[e.clientX,e.clientY]);
+ if(pointers.size===2){const [a,b]=[...pointers.values()];
+  const d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinchD)dollyT=THREE.MathUtils.clamp(dollyT*pinchD/d,6,17);pinchD=d;return;}
+ if(!dragging)return;const dx=e.clientX-lx,dy=e.clientY-ly;lx=e.clientX;ly=e.clientY;moved+=Math.abs(dx)+Math.abs(dy);
+ yawV=dx*.00022;pitchV=dy*.00018;yaw+=dx*.005;pitch=THREE.MathUtils.clamp(pitch+dy*.004,-.9,.9);});
+const ray=new THREE.Raycaster(),ptr=new THREE.Vector2();let lastTap=0;
+cv.addEventListener('pointerup',e=>{pointers.delete(e.pointerId);pinchD=0;dragging=false;
+ if(moved>8||performance.now()-downAt>320)return;
+ const now=performance.now();
+ if(now-lastTap<330){yaw=0;pitch=.12;dollyT=13.5;$('hint').textContent='View reset';}
+ lastTap=now;
+ ptr.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);ray.setFromCamera(ptr,camera);
+ const hit=ray.intersectObjects(orbs.map(o=>o.m),false)[0];if(!hit)return;
+ const o=orbs[hit.object.userData.i];
+ // impulse away from camera + paint: material colour/attenuation/emissive
+ const dir=o.m.position.clone().sub(camera.position).normalize();
+ o.vel.addScaledVector(dir,2.6);o.vel.y+=.8;
+ o.m.material.color.setHex(paint);o.m.material.attenuationColor.setHex(paint);
+ o.m.material.emissive.setHex(paint);
+ tone(Math.round(14-o.r*16),.85,'4n'); // smaller orb = higher pitch
+ bursts.push(burst(scene,hit.point,paint,40,3));
+ if(window.gsap)gsap.fromTo(o.m.scale,{x:o.r*1.3,y:o.r*1.3,z:o.r*1.3},{x:o.r,y:o.r,z:o.r,duration:.7,ease:'elastic.out(1,.35)'});
+ $('hint').textContent='Orb '+(o.i+1)+' rings — painted';});
+cv.addEventListener('wheel',e=>{e.preventDefault();dollyT=THREE.MathUtils.clamp(dollyT+e.deltaY*.01,6,17);},{passive:false});
+const camSpring=new Spring(30,10);camera.position.set(0,1.4,13.5);camSpring.x.copy(camera.position);
+$('load').style.display='none';
+if(window.gsap&&!reducedMotion)gsap.from('h1',{y:-26,opacity:0,duration:.9,ease:'power3.out'});
+window.__state={orbs:N,three:THREE.REVISION,get dolly(){return dolly}};
+const clock=new THREE.Clock();
+function frame(){requestAnimationFrame(frame);const dt=Math.min(clock.getDelta(),.05),t=clock.elapsedTime,L=lab();
+ adapt(dt);const flow=+$('flow').value*(L.effSpeed||1),hue=+$('hue').value,spread=+$('spread').value;
+ grade.uniforms.uTime.value=t;grade.uniforms.uBeat.value=L.beat||0;
+ grade.uniforms.uGlow.value=.82+(L.effGlow-1)*.3;grade.uniforms.uHue.value=(hue-1)*.5+t*.02*(L.effHue||1);
+ grade.uniforms.uTouchAmt.value*=.93;bloomPass.strength=.45+(L.bass||0)*1.1+(L.beat||0)*.4;
+ if(!dragging&&!reducedMotion)yaw+=dt*.07*flow;
+ yaw+=yawV*dt*60;pitch=THREE.MathUtils.clamp(pitch+pitchV*dt*60,-.9,.9);yawV*=.92;pitchV*=.92;
+ dolly+=(dollyT-dolly)*Math.min(1,dt*5);
+ const camT=new THREE.Vector3(Math.sin(yaw)*Math.cos(pitch)*dolly,Math.sin(pitch)*dolly+1.2,Math.cos(yaw)*Math.cos(pitch)*dolly);
+ camera.position.copy(camSpring.step(camT,dt));camera.lookAt(0,0,-.4);
+ const disp=+$('disp').value;
+ for(const o of orbs){
+  // spring home: F=-k·off-c·vel (k=42,c=6.5, underdamped ring)
+  o.vel.addScaledVector(o.off,-42*dt).addScaledVector(o.vel,-6.5*dt);
+  o.off.addScaledVector(o.vel,dt);
+  const bob=reducedMotion?0:Math.sin(t*1.3*flow+o.i*1.7)*.09;
+  o.m.position.copy(o.home).multiplyScalar(spread).add(o.off);o.m.position.y+=bob;
+  const pulse=1+(L.bass||0)*.10+(L.beat||0)*.05;
+  if(!window.gsap||!gsap.isTweening(o.m.scale))o.m.scale.setScalar(o.r*pulse);
+  o.m.material.dispersion=disp*(1+(L.treble||0)*.8);
+  o.m.material.iridescence=.7+.3*Math.sin(t*.7+o.i);
+  o.m.rotation.y+=dt*.25*flow;}
+ group.rotation.z=Math.sin(t*.18)*.05+(L.effTwist-.35)*.12;
+ ribbons.forEach((r,i)=>{r.rotation.z=t*.05*(i+1)*flow;r.rotation.x=Math.sin(t*.3+i)*.14;});
+ back.rotation.z=t*.015*flow;floor.rotation.z=t*.03*flow;
+ rim.intensity=22+(L.bass||0)*70;fill.intensity=16+(L.mid||0)*54;
+ for(let i=bursts.length-1;i>=0;i--)if(!bursts[i].update(dt))bursts.splice(i,1);
+ composer.render();}
+frame();
+</script>
+<script src="./controls.js"></script></body></html>
