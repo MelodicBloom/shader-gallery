@@ -1,8 +1,10 @@
 // Chrysalis Reel Lab shared control deck — original code, Jennipher Laura / MelodicBloom
 (function(){
 const S=window.__lab={speed:1,hue:1,twist:0.35,glow:1,symmetry:12,lfoRate:0.35,lfoDepth:0.35,bass:0,mid:0,treble:0,level:0,audioOn:false,t:0};
-const scenes=[['index.html','All scenes'],['marble-voyage.html','Marble Voyage'],['tunnel.html','Fractal Tunnel'],['orb-fractal.html','Orb Fractal'],['petal-portals.html','Petal Portals'],['ribbon-reef.html','Ribbon Reef'],['mandala-planet.html','Mandala Planet']];
-const here=location.pathname.split('/').pop()||'index.html';
+const ROOT=(location.pathname.includes('chrysalis-reel-lab')||location.pathname.includes('chrysalis-dither-shift'))?'../':'';
+const RL=ROOT+'chrysalis-reel-lab/';
+const scenes=[[RL+'index.html','All scenes'],[RL+'marble-voyage.html','Marble Voyage'],[RL+'tunnel.html','Fractal Tunnel'],[RL+'orb-fractal.html','Orb Fractal'],[RL+'petal-portals.html','Petal Portals'],[RL+'ribbon-reef.html','Ribbon Reef'],[RL+'mandala-planet.html','Mandala Planet'],[ROOT+'chrysalis-dither-shift/index.html','Dither Shift']];
+const here=location.pathname.includes('chrysalis-dither-shift')?ROOT+'chrysalis-dither-shift/index.html':RL+(location.pathname.split('/').pop()||'index.html');
 const css=document.createElement('style');css.textContent=`
 #lab{position:fixed;right:12px;top:12px;z-index:50;width:min(300px,86vw);background:#0d0a18d9;border:1px solid #ffffff33;border-radius:18px;padding:12px 14px;color:#f4eefc;font:600 12px system-ui;backdrop-filter:blur(12px);max-height:92vh;overflow:auto}
 #lab h2{margin:0 0 8px;font:400 18px Georgia,serif}#lab label{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:5px 0}

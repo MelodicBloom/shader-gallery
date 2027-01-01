@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Chrysalis Dither Shift — MelodicBloom Look-Dev 002</title>
+<style>
+:root{--bg:#17122b;--panel:#211a3d;--ink:#f3ead8;--muted:#b9aed6;--accent:#ffb454;--line:#3a2f63}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:radial-gradient(120% 90% at 50% 0%,#2a1f52 0%,var(--bg) 60%);color:var(--ink);
+ font-family:ui-rounded,system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100svh}
+main{max-width:1060px;margin:0 auto;padding:20px 16px 40px}
+.eyebrow{letter-spacing:.22em;text-transform:uppercase;font-size:11px;color:var(--accent);margin:0 0 6px}
+h1{font-size:clamp(28px,6vw,52px);line-height:1.02;margin:0 0 8px;font-weight:750}
+.sub{color:var(--muted);max-width:62ch;margin:0 0 18px;line-height:1.5;font-size:15px}
+.stage{position:relative;border:1px solid var(--line);border-radius:20px;overflow:hidden;background:#0f0b22;
+ box-shadow:0 24px 60px rgba(0,0,0,.45);aspect-ratio:4/5;touch-action:none;cursor:ew-resize;outline:none}
+@media(min-width:760px){.stage{aspect-ratio:16/10}}
+.stage:focus-visible{box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--accent)}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.cursor{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border:2px solid #fff;border-radius:50%;
+ box-shadow:0 2px 14px rgba(0,0,0,.5);pointer-events:none;opacity:0;transition:opacity .3s}
+.cursor::after{content:"";position:absolute;inset:8px;background:var(--accent);border-radius:50%}
+.cursor.on{opacity:.95}
+.badge{position:absolute;top:12px;padding:5px 10px;border-radius:999px;font-size:11px;letter-spacing:.14em;
+ text-transform:uppercase;background:rgba(15,11,34,.72);color:var(--ink);pointer-events:none}
+.badge.l{left:12px}.badge.r{right:12px}
+.bar{display:flex;align-items:center;gap:12px;margin-top:16px;flex-wrap:wrap}
+.track{flex:1 1 220px;height:8px;border-radius:99px;background:#32265e;position:relative;overflow:hidden}
+.fill{position:absolute;inset:0;transform-origin:left;background:linear-gradient(90deg,#7b6cff,var(--accent));transform:scaleX(0)}
+.pct{font-variant-numeric:tabular-nums;color:var(--muted);min-width:4ch;text-align:right}
+.seg{display:flex;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:3px}
+.seg button,.replay{appearance:none;border:0;background:transparent;color:var(--muted);font:inherit;font-size:13px;
+ padding:7px 14px;border-radius:999px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--accent);color:#241505;font-weight:700}
+.replay{border:1px solid var(--line);color:var(--ink)}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.hint{color:var(--muted);font-size:13px;line-height:1.55;margin-top:14px}
+.spacer{height:0;transition:height .4s}body.scrollmode .spacer{height:140vh}
+</style></head><body>
+<main>
+<p class="eyebrow">MelodicBloom · Look-Dev 002</p>
+<h1>Chrysalis Dither Shift</h1>
+<p class="sub">One mandala horizon, two inks. Sweep across and dawn takes over cell by cell —
+flipping first along the horizon, then spreading into sky and valley, through an 8×8 Bayer dither.</p>
+
+<div class="stage" id="stage" tabindex="0" role="slider" aria-label="Night to dawn dither shift"
+ aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="Night">
+ <canvas id="gl"></canvas>
+ <span class="badge l">Night</span><span class="badge r">Dawn</span>
+ <div class="cursor" id="cursor" aria-hidden="true"></div>
+</div>
+
+<div class="bar">
+ <div class="track" aria-hidden="true"><div class="fill" id="fill"></div></div>
+ <span class="pct" id="pct">0%</span>
+ <div class="seg" role="group" aria-label="Drive mode">
+  <button id="mPointer" aria-pressed="true">Pointer</button>
+  <button id="mScroll" aria-pressed="false">Scroll</button>
+ </div>
+ <button class="replay" id="replay">Replay demo</button>
+</div>
+<p class="hint">Drag or sweep across the picture · Tab to it, then ←/→ move by 10%, Home/End jump to night/dawn.
+Scroll mode drives the same value from page scroll. Reduced-motion shows a still.</p>
+<div class="spacer" aria-hidden="true"></div>
+</main>
+<script>
+"use strict";
+/* Chrysalis Dither Shift — original MelodicBloom code.
+   Pattern: 1-bit Bayer-dithered before/after, horizon-first cell reveal,
+   spring-followed slider value, pointer scrub / scroll / programmatic drive,
+   virtual-cursor demo, frame-exact recorder, 2D fallback. */
+const CELL_CSS = 2;              // source grid: 2px cells (scaled by DPR, capped)
+const BLOCK = 7;                 // reveal blocks, in cells
+const SCATTER = 0.14;            // seeded scatter on reveal threshold
+const SPRING_K = 110, SPRING_C = 19;   // short, near-critical spring
+const params = new URLSearchParams(location.search);
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const stage = document.getElementById("stage"); let canvas = document.getElementById("gl");
+const fill = document.getElementById("fill"), pct = document.getElementById("pct");
+const cursorEl = document.getElementById("cursor");
+
+let value = 0, target = 0, vel = 0, mode = "pointer";
+let demo = !reduced && params.get("demo") !== "0", demoStart = performance.now();
+let gl = null, prog = null, uni = {}, fallback2d = false;
+
+const FRAG = `#version 300 es
+precision highp float;
+out vec4 O;
+uniform vec2 uRes; uniform float uValue; uniform float uCell;
+const float HORIZON = 0.42;
+float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
+float bayer8(vec2 c){
+  uint x = uint(mod(c.x,8.0)), y = uint(mod(c.y,8.0));
+  uint v = 0u; uint a = x ^ y;
+  for(int i=0;i<3;i++){ v |= ((a>>uint(i))&1u) << uint(2*i+1); v |= ((y>>uint(i))&1u) << uint(2*i); }
+  uint r = 0u; for(int i=0;i<6;i++) r |= ((v>>uint(i))&1u) << uint(5-i);
+  return (float(r)+0.5)/64.0;
+}
+float ridge(vec2 p, float base, float amp, float seed){
+  float h = base + amp*(0.55*sin(p.x*2.1+seed) + 0.30*sin(p.x*4.7+seed*1.7) + 0.15*sin(p.x*9.3+seed*2.9));
+  return smoothstep(h+0.004, h-0.004, p.y);
+}
+/* Luminance of the shared composition; dawn=0 night lighting, dawn=1 dawn lighting. */
+float scene(vec2 p, float dawn){
+  float lum = mix(0.03 + 0.20*p.y, 0.42 + 0.34*p.y, dawn);          // sky
+  lum += 0.055*sin(p.x*2.6 + p.y*13.0 + sin(p.x*5.0)*1.4) * smoothstep(0.40,0.75,p.y); // wisps
+  vec2 c = p - vec2(0.0, 0.64); float r = length(c); float a = atan(c.y, c.x);
+  float petals = 0.5 + 0.5*cos(a*12.0 + r*9.0);
+  float disc = smoothstep(0.30, 0.285, r);
+  float rings = 0.5 + 0.5*sin(r*72.0 - petals*2.2);
+  float mandala = disc * mix(0.16 + 0.72*rings*petals, 0.22 + 0.72*rings*(0.35+0.65*petals), dawn);
+  float halo = exp(-r*r*7.0) * mix(0.18, 0.42, dawn);
+  lum = max(lum, mandala); lum += halo * (1.0-disc);
+  if (dawn < 0.5) {                                                    // stars
+    vec2 gp = p*vec2(110.0,72.0); vec2 g = floor(gp);
+    float s = step(0.972, hash(g)) * smoothstep(0.30,0.10,length(fract(gp)-0.5))
+            * smoothstep(0.45,0.75,p.y);
+    lum = max(lum, s*0.95);
+  } else {                                                             // dawn rays
+    float rays = pow(0.5+0.5*cos(a*24.0), 6.0) * exp(-r*2.6) * step(0.30, r);
+    lum += rays*0.35;
+  }
+  float r1 = ridge(p, 0.46, 0.045, 1.3), r2 = ridge(p, 0.36, 0.05, 4.1), r3 = ridge(p, 0.24, 0.055, 7.7);
+  float contour = 0.07*sin(p.y*95.0 + 2.4*sin(p.x*3.1)) + 0.04*sin(p.x*38.0 + p.y*20.0);
+  lum = mix(lum, mix(0.20,0.40,dawn)+contour, r1*0.88);
+  lum = mix(lum, mix(0.11,0.24,dawn)+contour, r2*0.94);
+  lum = mix(lum, mix(0.04,0.11,dawn)+contour*0.7, r3);
+  float path = smoothstep(0.10,0.0,abs(p.x + 0.18*sin(p.y*7.0))) * step(p.y,HORIZON) * dawn;
+  lum += path*0.30*(1.0-p.y);                                          // dawn light path in valley
+  return clamp(lum, 0.0, 1.0);
+}
+float toned(vec2 p, float dawn){
+  float e = 2.0*uCell/uRes.y;
+  float c0 = scene(p,dawn);
+  float blur = 0.5*(scene(p+vec2(e,e),dawn)+scene(p-vec2(e,e),dawn));
+  float sharp = clamp(c0 + 0.65*(c0-blur), 0.0, 1.0);                 // thin lines survive
+  return pow(sharp, mix(0.82, 0.92, dawn));                            // tone curve
+}
+void main(){
+  vec2 cell = floor(gl_FragCoord.xy / uCell);
+  vec2 uv = ((cell+0.5)*uCell) / uRes;
+  vec2 p = vec2((uv.x-0.5)*uRes.x/uRes.y, uv.y);
+  vec2 block = floor(cell / ${BLOCK}.0);
+  float distH = abs(uv.y - HORIZON) / 0.58;
+  float thresh = 0.04 + 0.84*pow(distH, 0.78) + (hash(block)-0.5)*${SCATTER};
+  thresh = clamp(thresh, 0.02, 0.98);
+  float dawn = step(thresh, uValue);
+  float lum = toned(p, dawn);
+  float bit = step(bayer8(cell), lum);
+  vec3 nightInk = vec3(0.075,0.055,0.20), nightPaper = vec3(0.86,0.83,0.98);
+  vec3 dawnInk  = vec3(0.36,0.12,0.05),  dawnPaper  = vec3(0.99,0.90,0.74);
+  vec3 ink = mix(nightInk, dawnInk, dawn), paper = mix(nightPaper, dawnPaper, dawn);
+  vec3 col = mix(ink, paper, bit);
+  float edge = smoothstep(0.020, 0.0, abs(uValue-thresh)) * step(0.001,uValue) * step(uValue,0.999);
+  col = mix(col, vec3(1.0,0.71,0.33), edge*0.55);                      // flipping front glints
+  O = vec4(col, 1.0);
+}`;
+const VERT = `#version 300 es
+layout(location=0) in vec2 a; void main(){ gl_Position = vec4(a,0.0,1.0); }`;
+
+function initGL(){
+  gl = canvas.getContext("webgl2", {antialias:false});
+  if(!gl) return false;
+  const sh = (t,s)=>{ const o=gl.createShader(t); gl.shaderSource(o,s); gl.compileShader(o);
+    if(!gl.getShaderParameter(o,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
+  prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER,VERT));
+  gl.attachShader(prog, sh(gl.FRAGMENT_SHADER,FRAG));
+  gl.linkProgram(prog);
+  if(!gl.getProgramParameter(prog,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+  gl.useProgram(prog);
+  const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+  for(const n of ["uRes","uValue","uCell"]) uni[n]=gl.getUniformLocation(prog,n);
+  return true;
+}
+/* 2D fallback: same reveal rule, coarse JS dither of a simplified scene. */
+function draw2d(){
+  const ctx = canvas.getContext("2d"), W=canvas.width, H=canvas.height, cell=Math.max(4,Math.round(W/160));
+  const B=[0,32,8,40,2,34,10,42,48,16,56,24,50,18,58,26,12,44,4,36,14,46,6,38,60,28,52,20,62,30,54,22,
+           3,35,11,43,1,33,9,41,51,19,59,27,49,17,57,25,15,47,7,39,13,45,5,37,63,31,55,23,61,29,53,21];
+  for(let y=0;y<H;y+=cell) for(let x=0;x<W;x+=cell){
+    const u=x/W, v=1-y/H, dx=(u-.5)*W/H, dy=v-.64, r=Math.hypot(dx,dy);
+    const thresh=Math.min(.98,Math.max(.02,.04+.84*Math.pow(Math.abs(v-.42)/.58,.78)));
+    const dawn=value>=thresh?1:0;
+    let lum=(dawn?.55+.38*v:.16+.30*v);
+    if(r<.30) lum=Math.max(lum,(dawn?.8:.45)+.2*Math.sin(r*72));
+    if(v<.36) lum=dawn?.3:.18; if(v<.24) lum=dawn?.14:.07;
+    const bit=lum>(B[((y/cell|0)%8)*8+((x/cell|0)%8)]+.5)/64;
+    ctx.fillStyle=bit?(dawn?"#fce6bd":"#dbd4fa"):(dawn?"#5c1f0d":"#130e33");
+    ctx.fillRect(x,y,cell,cell);
+  }
+}
+function resize(){
+  const r=stage.getBoundingClientRect(), dpr=Math.min(devicePixelRatio||1,2);
+  canvas.width=Math.max(2,Math.round(r.width*dpr)); canvas.height=Math.max(2,Math.round(r.height*dpr));
+  if(gl) gl.viewport(0,0,canvas.width,canvas.height);
+}
+function render(){
+  if(fallback2d) draw2d();
+  else { gl.uniform2f(uni.uRes,canvas.width,canvas.height);
+         const L=window.__lab;gl.uniform1f(uni.uValue,Math.max(0,Math.min(1,value+(L?L.lfo*.12+L.bass*.25:0))));canvas.style.filter=L?`hue-rotate(${(L.effHue-1)*35}deg) saturate(${L.effGlow})`:'';
+         gl.uniform1f(uni.uCell,Math.max(2,CELL_CSS*Math.min(devicePixelRatio||1,2)));
+         gl.drawArrays(gl.TRIANGLES,0,3); }
+  fill.style.transform=`scaleX(${value})`;
+  pct.textContent=Math.round(value*100)+"%";
+  stage.setAttribute("aria-valuenow",Math.round(value*100));
+  stage.setAttribute("aria-valuetext", value<.05?"Night":value>.95?"Dawn":Math.round(value*100)+"% dawn");
+}
+function setTarget(v){ target=Math.min(1,Math.max(0,v)); if(reduced){value=target;vel=0;} }
+/* Demo timeline (10 s): hold night, sweep to dawn, hold, sweep back. Pure in t. */
+function demoAt(t){
+  const u=((t%10)+10)%10;
+  const ease=x=>x<.5?2*x*x:1-Math.pow(-2*x+2,2)/2;
+  if(u<1.2) return 0; if(u<4.2) return ease((u-1.2)/3);
+  if(u<6.2) return 1; if(u<9.2) return 1-ease((u-6.2)/3); return 0;
+}
+function stopDemo(){ if(demo){demo=false;cursorEl.classList.remove("on");} }
+let last=performance.now();
+function frame(now){
+  const dt=Math.min(.05,(now-last)/1000); last=now;
+  if(demo){
+    const t=(now-demoStart)/1000; setTarget(demoAt(t));
+    const r=stage.getBoundingClientRect();
+    cursorEl.classList.add("on");
+    cursorEl.style.left=(target*r.width)+"px";
+    cursorEl.style.top=(r.height*(0.58-0.16*Math.sin(t*1.4)))+"px";
+  }
+  if(mode==="scroll"){
+    const max=document.documentElement.scrollHeight-innerHeight;
+    setTarget(max>0?scrollY/max:0);
+  }
+  if(!reduced){ vel+=((target-value)*SPRING_K-vel*SPRING_C)*dt; value+=vel*dt;
+    value=Math.min(1.02,Math.max(-.02,value)); }
+  render(); requestAnimationFrame(frame);
+}
+/* Pointer scrub: real hand takes over from the demo. */
+let scrubbing=false;
+function scrub(e){ const r=stage.getBoundingClientRect(); setTarget((e.clientX-r.left)/r.width); }
+stage.addEventListener("pointerdown",e=>{stopDemo();scrubbing=true;stage.setPointerCapture(e.pointerId);scrub(e);});
+stage.addEventListener("pointermove",e=>{ if(scrubbing||e.pointerType==="mouse") { if(e.buttons||scrubbing){stopDemo();scrub(e);} }});
+stage.addEventListener("pointerup",()=>scrubbing=false);
+stage.addEventListener("pointercancel",()=>scrubbing=false);
+stage.addEventListener("keydown",e=>{
+  const k=e.key; let v=null;
+  if(k==="ArrowRight"||k==="ArrowUp") v=target+.1;
+  else if(k==="ArrowLeft"||k==="ArrowDown") v=target-.1;
+  else if(k==="Home") v=0; else if(k==="End") v=1;
+  if(v!==null){ e.preventDefault(); stopDemo(); setTarget(v); }
+});
+const mP=document.getElementById("mPointer"), mS=document.getElementById("mScroll");
+function setMode(m){ mode=m; stopDemo();
+  mP.setAttribute("aria-pressed",m==="pointer"); mS.setAttribute("aria-pressed",m==="scroll");
+  document.body.classList.toggle("scrollmode",m==="scroll"); }
+mP.onclick=()=>setMode("pointer"); mS.onclick=()=>setMode("scroll");
+document.getElementById("replay").onclick=()=>{ if(reduced) return;
+  setMode("pointer"); demo=true; demoStart=performance.now(); value=0; vel=0; target=0; };
+
+function makeFallback(){ /* a canvas locked to a lost WebGL context cannot become 2D: swap it */
+  const n=document.createElement("canvas"); n.id="gl"; canvas.replaceWith(n); canvas=n;
+  fallback2d=true; gl=null; resize(); render(); }
+canvas.addEventListener("webglcontextlost",e=>{ e.preventDefault(); makeFallback(); });
+try{ if(params.get("force2d")==="1") fallback2d=true; else if(!initGL()) fallback2d=true; }
+catch(err){ console.warn("WebGL2 unavailable, 2D fallback",err); makeFallback(); }
+resize(); addEventListener("resize",resize);
+if(params.has("t")){ stopDemo(); value=target=demoAt(parseFloat(params.get("t"))||0); }
+render(); requestAnimationFrame(frame);
+/* Recorder + QA hooks */
+window.__render=t=>{ stopDemo(); value=target=demoAt(t); vel=0; render(); return value; };
+window.__dither={ get value(){return value}, get target(){return target}, get mode(){return mode},
+  get demo(){return demo}, get fallback2d(){return fallback2d},
+  setValue(v){stopDemo();setTarget(v);}, setMode, demoAt };
+</script><script>window.__labPrefix='../'</script><script src="../chrysalis-reel-lab/controls.js"></script></body></html>
