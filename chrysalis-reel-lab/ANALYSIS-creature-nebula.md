@@ -23,3 +23,15 @@ Adaptation (original): **Nebula Zoom** — log-polar shader (u=log r, zoom = tra
 periodic in u so the dive is seamless by construction), domain-warped fbm nebula,
 lotus petal rings per log-period, radial particle streaks. Drag steers vortex,
 pinch/wheel dive speed, double-tap reverse. Touch separate from AV wiring.
+
+## DeMeFmaT4Re — Tim Wingert (@timhosqo), Oct 7, 2026
+330,742 Views, 8,633 Likes, 260 Comments at read. Walkthrough of Alembic
+(lab.alembic.space), a free image/shader editor with 100+ customizable, layerable,
+animated effects over images, video, text, shapes, 3D; layers panel, procedural
+effects, flute/refraction/magnification sliders, halftone/glitch/chromatic examples.
+Comments praise no-gatekeeping sharing; questions on free tier, desktop, tutorials.
+
+Adaptation (original): **Shader Stack** — layer sliders for fluted glass (cylindrical
+lens Snell offset + Cauchy dispersion), refraction, chromatic split, halftone,
+dot matrix, glitch slices, wireframe, magnify lens, blur glow, over procedural
+mandala / uploaded image-video (local) / text texture. Random stack + clear.

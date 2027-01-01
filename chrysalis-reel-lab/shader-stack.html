@@ -1,0 +1,132 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Shader Stack — Chrysalis Reel Lab</title><style>html,body{margin:0;height:100%;background:#07060d;overflow:hidden;touch-action:none}canvas{display:block;width:100vw;height:100dvh}
+#hud{position:fixed;left:12px;top:12px;z-index:40;color:#f4eefc;font:600 12px system-ui;background:#0d0a18d9;border:1px solid #ffffff33;border-radius:14px;padding:10px 12px;width:min(280px,72vw);backdrop-filter:blur(10px);max-height:88dvh;overflow:auto}
+#hud h1{font:400 22px Georgia,serif;margin:0 0 4px}#hud p{margin:3px 0 8px;line-height:1.45;color:#e8def5}
+#hud label{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:5px 0}#hud input[type=range]{flex:1;accent-color:#e879c6;min-width:70px}
+#hud .row{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}#hud button{background:#ffffff18;color:#fff;border:1px solid #ffffff44;border-radius:999px;padding:7px 11px;font:700 12px system-ui;cursor:pointer}
+#hud input[type=text]{width:100%;background:#1c1430;color:#fff;border:1px solid #ffffff44;border-radius:8px;padding:7px;box-sizing:border-box}
+@media(max-width:640px){#hud p{display:none}#hud{width:min(240px,62vw)}}</style></head><body>
+<canvas id="gl"></canvas>
+<div id="hud"><h1>Shader Stack</h1><p>Layer effects over a procedural mandala, your image/video, or text. Every layer is a slider — stack them in any combination. Touch drag bends the glass; audio wiring stays separate.</p>
+<div class="row"><button id="srcBtn">Load image/video</button><input id="srcFile" type="file" accept="image/*,video/*" hidden><button id="procBtn">Procedural</button></div>
+<input id="txt" type="text" value="CHRYSALIS" maxlength="24" aria-label="Text layer">
+<label>Fluted glass <input id="fx_flute" type="range" min="0" max="1" step=".01" value=".45"></label>
+<label>Refraction <input id="fx_refr" type="range" min="0" max="1" step=".01" value=".5"></label>
+<label>Chromatic split <input id="fx_chroma" type="range" min="0" max="1" step=".01" value=".35"></label>
+<label>Halftone <input id="fx_half" type="range" min="0" max="1" step=".01" value="0"></label>
+<label>Dot matrix <input id="fx_dot" type="range" min="0" max="1" step=".01" value="0"></label>
+<label>Glitch slices <input id="fx_glitch" type="range" min="0" max="1" step=".01" value=".15"></label>
+<label>Wireframe <input id="fx_wire" type="range" min="0" max="1" step=".01" value="0"></label>
+<label>Magnify lens <input id="fx_mag" type="range" min="0" max="1" step=".01" value=".3"></label>
+<label>Blur glow <input id="fx_blur" type="range" min="0" max="1" step=".01" value=".25"></label>
+<div class="row"><button id="rand">Random stack</button><button id="clear">Clear</button></div></div>
+<script src="controls.js"></script><script>
+/* Chrysalis Shader Stack — original editor, Jennipher Laura / MelodicBloom.
+   Layered image-shader effects in one pass. Physics/math:
+   - Fluted glass: cylindrical lens array, Snell refraction offset dx = (n-1) * slope,
+     slope from sin(fluteCount * x); per-channel Cauchy dispersion n(lambda)=A+B/lambda^2.
+   - Magnify lens: radial barrel mapping r' = r / (1 + k r^2) around pointer.
+   - Halftone/dot: screen-space dot grid, radius proportional to sqrt(luminance).
+   - Glitch: hash-row slice displacement, quantized in time.
+   Source: procedural mandala, uploaded image/video (local only), or text rendered to texture. */
+const c=document.getElementById('gl'),gl=c.getContext('webgl2',{preserveDrawingBuffer:true});
+let W,H;function rs(){const d=Math.min(devicePixelRatio||1,1.75);W=innerWidth;H=innerHeight;c.width=W*d;c.height=H*d;gl.viewport(0,0,c.width,c.height)}addEventListener('resize',rs);rs();
+const vs=`#version 300 es
+in vec2 p;out vec2 vUv;void main(){vUv=p*.5+.5;gl_Position=vec4(p,0.,1.);}`;
+const fs=`#version 300 es
+precision highp float;in vec2 vUv;out vec4 o;
+uniform vec2 R,P;uniform float T,HUE,GLOW,BASS,BEAT,USE_TEX;
+uniform float FLUTE,REFR,CHROMA,HALF,DOT,GLITCH,WIRE,MAG,BLUR;
+uniform sampler2D TEX;
+vec3 pal(float t){return .5+.5*cos(6.2831*(t+vec3(0.,.33,.67)));}
+float hash(float n){return fract(sin(n)*43758.5453);}
+vec3 mandala(vec2 uv,float t){vec2 p=(uv-.5)*2.;p.x*=R.x/R.y;float r=length(p),a=atan(p.y,p.x);
+ float pet=.5+.5*cos(a*12.+sin(r*7.-t*.35)*1.4);float ring=.5+.5*cos(r*34.-t*.7+pet*3.);
+ vec3 col=mix(vec3(.05,.02,.12),vec3(.02,.45,.48),smoothstep(1.2,.1,r));
+ col=mix(col,vec3(.9,.25,.62),smoothstep(.75,.98,pet)*smoothstep(.4,.9,ring)*.8);
+ col=mix(col,vec3(.95,.62,.18),pow(ring,6.)*.6*smoothstep(1.,.2,r));
+ col+=pal(.6+t*.02)*pow(pet,8.)*.35;return col;}
+vec3 source(vec2 uv){return USE_TEX>.5?texture(TEX,uv).rgb:mandala(uv,T);}
+void main(){vec2 uv=vUv;vec2 asp=vec2(R.x/R.y,1.);
+ // magnify lens around pointer (barrel inverse mapping)
+ vec2 d=(uv-P)*asp;float r2=dot(d,d);
+ uv=mix(uv,P+(uv-P)/(1.+MAG*2.2*exp(-r2*6.)),MAG);
+ // glitch slices (quantized time rows)
+ float row=floor(uv.y*36.);float gstep=floor(T*7.);
+ float shift=(hash(row*17.3+gstep)-.5)*.16*GLITCH*step(.72,hash(row+gstep*3.1));
+ uv.x+=shift;
+ // fluted glass: cylindrical lenses + Cauchy dispersion per channel
+ float flutes=26.;float phase=uv.x*flutes*6.2831;
+ float slope=cos(phase);float refrAmt=FLUTE*REFR*.028;
+ vec3 col;
+ col.r=source(uv+vec2(slope*refrAmt*1.06,0.)).r;
+ col.g=source(uv+vec2(slope*refrAmt,0.)).g;
+ col.b=source(uv+vec2(slope*refrAmt*.94,0.)).b;
+ col=mix(source(uv),col,clamp(FLUTE*1.6,0.,1.));
+ col+=vec3(1.)*pow(abs(sin(phase)),18.)*FLUTE*.22; // flute ridge highlights
+ // chromatic aberration (radial dispersion)
+ vec2 ca=(uv-.5)*CHROMA*.05;
+ col.r=mix(col.r,source(uv+ca).r,CHROMA);col.b=mix(col.b,source(uv-ca).b,CHROMA);
+ // blur glow: 8-tap ring
+ vec3 blur=vec3(0.);for(int i=0;i<8;i++){float a=float(i)/8.*6.2831;blur+=source(uv+vec2(cos(a),sin(a))*.012);}
+ col=mix(col,blur/8.,BLUR*.55)+blur/8.*BLUR*.35*(1.+BASS);
+ float lum=dot(col,vec3(.299,.587,.114));
+ // halftone screen
+ if(HALF>.01){vec2 g=uv*vec2(R.x,R.y)/9.;vec2 f=fract(g)-.5;
+  float dotr=sqrt(clamp(lum,0.,1.))*.48;float m=smoothstep(dotr,dotr-.12,length(f));
+  vec3 ht=mix(vec3(.04,.02,.08),pal(.9+HUE*.05)*1.1,m);col=mix(col,ht,HALF);}
+ // dot matrix
+ if(DOT>.01){vec2 g=uv*vec2(R.x,R.y)/13.;vec2 f=fract(g)-.5;vec2 cell=floor(g);
+  vec3 cc=source((cell+.5)*13./R);float cl=dot(cc,vec3(.299,.587,.114));
+  float m=smoothstep(.46,.34,length(f))*step(.08,cl);
+  col=mix(col,cc*1.5*m,DOT);}
+ // wireframe overlay (geometric grid + diagonals)
+ if(WIRE>.01){vec2 g=abs(fract(uv*vec2(14.,18.))-.5);
+  float line=smoothstep(.48,.5,max(g.x,g.y));
+  float diag=smoothstep(.47,.5,abs(fract((uv.x+uv.y)*10.)-.5));
+  col+=pal(.55+HUE*.04)*max(line,diag)*WIRE*.9;}
+ col*=GLOW*(1.+BEAT*.25);
+ col=col/(1.+col*.45);float l=dot(col,vec3(.299,.587,.114));col=mix(vec3(l),col,1.2);
+ o=vec4(clamp(col,0.,1.),1.);}`;
+function sh(t,s){const x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(x));return x}
+const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,vs));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(pr);gl.useProgram(pr);
+const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+const loc=gl.getAttribLocation(pr,'p');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+const U=n=>gl.getUniformLocation(pr,n);
+const tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+let useTex=0,videoEl=null;
+function upload(src){gl.bindTexture(gl.TEXTURE_2D,tex);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+ try{gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,src);useTex=1}catch(e){console.error(e)}}
+const txt=document.getElementById('txt');
+function textTexture(){const t=document.createElement('canvas');t.width=1024;t.height=1024;const x=t.getContext('2d');
+ x.fillStyle='#0a0618';x.fillRect(0,0,1024,1024);
+ const g=x.createLinearGradient(0,300,0,720);g.addColorStop(0,'#f0b7d8');g.addColorStop(.5,'#e879c6');g.addColorStop(1,'#7dd8e8');
+ x.fillStyle=g;x.textAlign='center';x.font='700 120px Georgia,serif';
+ const words=(txt.value||'CHRYSALIS').split(' ');words.forEach((w,i)=>x.fillText(w,512,470+i*140-(words.length-1)*70));
+ upload(t)}
+txt.addEventListener('input',()=>{videoEl=null;textTexture()});
+document.getElementById('procBtn').onclick=()=>{useTex=0;videoEl=null};
+document.getElementById('srcBtn').onclick=()=>document.getElementById('srcFile').click();
+document.getElementById('srcFile').onchange=e=>{const f=e.target.files[0];if(!f)return;const url=URL.createObjectURL(f);
+ if(f.type.startsWith('video')){videoEl=document.createElement('video');videoEl.src=url;videoEl.loop=true;videoEl.muted=true;videoEl.playsInline=true;videoEl.play()}
+ else{videoEl=null;const img=new Image();img.onload=()=>upload(img);img.src=url}};
+const fx=['flute','refr','chroma','half','dot','glitch','wire','mag','blur'];
+document.getElementById('rand').onclick=()=>fx.forEach(k=>document.getElementById('fx_'+k).value=(Math.random()*.9).toFixed(2));
+document.getElementById('clear').onclick=()=>fx.forEach(k=>document.getElementById('fx_'+k).value=0);
+let px=.5,py=.5;
+c.addEventListener('pointermove',e=>{px=e.clientX/W;py=1-e.clientY/H});
+c.addEventListener('pointerdown',e=>{px=e.clientX/W;py=1-e.clientY/H});
+const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let T=0,last=performance.now();
+function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000);last=now;
+ const lab=window.__lab||{};T+=dt*(reduced?.25:1)*(lab.effSpeed||1);
+ if(videoEl&&videoEl.readyState>=2)upload(videoEl);
+ gl.uniform2f(U('R'),c.width,c.height);gl.uniform2f(U('P'),px,py);
+ gl.uniform1f(U('T'),T);gl.uniform1f(U('HUE'),lab.effHue||1);gl.uniform1f(U('GLOW'),lab.effGlow||1);
+ gl.uniform1f(U('BASS'),lab.bass||0);gl.uniform1f(U('BEAT'),lab.beat||0);gl.uniform1f(U('USE_TEX'),useTex);
+ fx.forEach(k=>gl.uniform1f(U(k.toUpperCase()),+document.getElementById('fx_'+k).value));
+ gl.drawArrays(gl.TRIANGLES,0,3)}
+requestAnimationFrame(frame);
+</script></body></html>
