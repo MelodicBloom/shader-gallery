@@ -1,0 +1,58 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Chrysalis Solstice Fluid</title><style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#020208;color:#eef;font-family:system-ui,sans-serif;overflow:hidden}canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}.ui{position:fixed;left:14px;right:14px;bottom:14px;background:rgba(8,6,24,.72);backdrop-filter:blur(14px);border:1px solid rgba(180,160,255,.35);border-radius:18px;padding:14px;max-width:560px;margin:auto}h1{font-size:18px;margin:0 0 2px;letter-spacing:.04em}p{margin:0 0 10px;color:#c9c4ff;font-size:13px}.row{display:flex;gap:8px;flex-wrap:wrap}button{flex:1;padding:10px 6px;border-radius:999px;border:1px solid #7c6cff;background:#17113a;color:#fff}button.on{background:linear-gradient(90deg,#243bff,#b832ff,#00d9ff)}label{display:grid;grid-template-columns:74px 1fr;align-items:center;gap:10px;font-size:12px;margin-top:9px}input{accent-color:#b832ff;width:100%}.hint{font-size:11px;color:#9d97d8;margin-top:8px}
+</style></head><body><canvas id="c"></canvas><div class="ui"><h1>Chrysalis Solstice Fluid</h1><p>Three original liquid scenes — bubbles · tube vortex · rippling grid. Drag to stir.</p><div class="row"><button data-m="0">Bubbles</button><button data-m="1">Vortex</button><button data-m="2" class="on">Liquid grid</button></div>
+<label>Flow <input id="flow" type="range" min="0" max="2" step=".01" value="1"></label>
+<label>Hue race <input id="hue" type="range" min="0" max="1" step=".01" value=".35"></label>
+<label>Warp <input id="warp" type="range" min="0" max="2" step=".01" value="1"></label>
+<div class="hint">Swipe / arrow keys switch scene · reduced-motion respected · original code, no source assets</div></div>
+<script>
+const cv=document.getElementById('c'),gl=cv.getContext('webgl',{antialias:false});
+const vs=`attribute vec2 p;void main(){gl_Position=vec4(p,0,1);}`;
+const fs=`precision highp float;uniform vec2 R;uniform float T,MODE,FLOW,HUE,WARP;uniform vec2 PTR;
+float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
+float fbm(vec2 p){float v=0.,a=.5;for(int i=0;i<5;i++){v+=a*noise(p);p=p*2.03+vec2(11.3,7.1);a*=.5;}return v;}
+vec3 pal(float t){t=fract(t);vec3 a=vec3(.02,.05,.45),b=vec3(.25,.05,.85),c=vec3(.85,.15,.95),d=vec3(.05,.75,1.);
+ return t<.33?mix(a,b,t/.33):t<.66?mix(b,c,(t-.33)/.33):mix(c,d,(t-.66)/.34);}
+void main(){vec2 uv=(gl_FragCoord.xy-.5*R)/min(R.x,R.y);float t=T*FLOW;vec2 q=uv+PTR*.35;
+float d=length(q);float ang=atan(q.y,q.x);
+vec3 col=vec3(.01,.005,.04);float v=0.;
+if(MODE<.5){ // iridescent bubble fluid
+ vec2 p=q*2.2;float n=fbm(p+vec2(t*.18,-t*.12)+WARP*vec2(fbm(p+t*.1),fbm(p-t*.08)));
+ float cells=0.;for(int i=0;i<3;i++){vec2 g=p*float(i+2)+vec2(sin(t*.3+float(i)),cos(t*.23));vec2 id=floor(g),f=fract(g)-.5;float h=hash(id);vec2 c=.28*vec2(sin(t+h*6.28),cos(t*.8+h*6.28));cells+=smoothstep(.42,.05,length(f-c))*(.5+.5*sin(h*20.+t));}
+ v=n*.75+cells*.45;col=mix(col,pal(v*.75+HUE*T*.05+.62),smoothstep(.15,.95,v));
+ col+=pal(v+HUE*T*.08)*pow(max(0.,cells),2.)*.8;
+}else if(MODE<1.5){ // glossy tube vortex
+ float twist=ang+1.8/(d+.28)+t*.35;float tubes=sin(twist*7.+sin(6./(d+.4)-t*1.4)*1.2);
+ float rings=sin(14.*d-t*2.2+fbm(q*3.+t*.15)*3.*WARP);
+ v=.5+.5*tubes*rings;float gloss=pow(max(0.,sin(twist*7.+1.2)),8.)*exp(-d*1.4);
+ col=mix(vec3(.02,0,.08),pal(.68+v*.38+HUE*T*.05),smoothstep(.08,.92,v));
+ col+=vec3(.35,1.,.55)*gloss*.55+vec3(.2,.7,1.)*pow(max(0.,rings),6.)*.35;
+ col*=smoothstep(1.25,.15,d)+.25;
+}else{ // liquid rippling grid + bubbles (linked slide)
+ vec2 p=q*3.;float n=fbm(p+vec2(t*.16,t*.1));vec2 w=p+WARP*1.4*vec2(fbm(p+n+t*.12)-.5,fbm(p-n-t*.1)-.5);
+ float grid=max(abs(sin(w.x*3.14159)),abs(sin(w.y*3.14159)));
+ float lines=pow(1.-grid,7.);float wave=.5+.5*sin((w.x+w.y)*2.4-t*1.7+n*7.);
+ float bub=0.;vec2 g=w*1.7;vec2 id=floor(g),f=fract(g)-.5;float h=hash(id);bub=smoothstep(.38,.04,length(f-.22*vec2(sin(t+h*6.28),cos(t*.7+h*6.28))));
+ v=wave*.62+n*.5+bub*.35;col=mix(vec3(.005,.01,.10),pal(.58+v*.42+HUE*T*.045),smoothstep(.05,1.05,v));
+ col+=vec3(.25,.75,1.)*lines*.85+vec3(.75,.35,1.)*pow(bub,2.)*.7;
+ col+=pal(v+.15)*pow(max(0.,wave),5.)*.35;
+}
+col*=1.-.35*smoothstep(.75,1.45,d);gl_FragColor=vec4(pow(col,vec3(.92)),1.);}`;
+function sh(type,s){const x=gl.createShader(type);gl.shaderSource(x,s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))throw gl.getShaderInfoLog(x);return x}
+const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,vs));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(pr);gl.useProgram(pr);
+const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+const loc=gl.getAttribLocation(pr,'p');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+const U=n=>gl.getUniformLocation(pr,n);let mode=2,ptr=[0,0],target=[0,0];
+const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function resize(){const dpr=Math.min(devicePixelRatio||1,1.75);cv.width=innerWidth*dpr;cv.height=innerHeight*dpr;gl.viewport(0,0,cv.width,cv.height)}addEventListener('resize',resize);resize();
+const btns=[...document.querySelectorAll('button')];function setMode(m){mode=(m+3)%3;btns.forEach((b,i)=>b.classList.toggle('on',i===mode))}
+btns.forEach(b=>b.onclick=()=>setMode(+b.dataset.m));addEventListener('keydown',e=>{if(e.key==='ArrowRight')setMode(mode+1);if(e.key==='ArrowLeft')setMode(mode-1)});
+let down=null;cv.addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',e=>{if(down)target=[(e.clientX/innerWidth-.5)*2,-(e.clientY/innerHeight-.5)*2]});
+cv.addEventListener('pointerup',e=>{if(down&&Math.abs(e.clientX-down[0])>70&&Math.abs(e.clientX-down[0])>Math.abs(e.clientY-down[1]))setMode(mode+(e.clientX<down[0]?1:-1));down=null});
+const val=id=>+document.getElementById(id).value;let start=performance.now();
+function frame(now){let t=reduced?4:(now-start)/1000;ptr[0]+=(target[0]-ptr[0])*.06;ptr[1]+=(target[1]-ptr[1])*.06;
+gl.uniform2f(U('R'),cv.width,cv.height);gl.uniform1f(U('T'),t);gl.uniform1f(U('MODE'),mode);gl.uniform1f(U('FLOW'),val('flow'));gl.uniform1f(U('HUE'),val('hue'));gl.uniform1f(U('WARP'),val('warp'));gl.uniform2f(U('PTR'),ptr[0],ptr[1]);
+gl.drawArrays(gl.TRIANGLE_STRIP,0,4);if(!reduced)requestAnimationFrame(frame)}requestAnimationFrame(frame);
+</script></body></html>
