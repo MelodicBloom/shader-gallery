@@ -1,0 +1,130 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Creature Stage — Chrysalis Reel Lab</title>
+<style>html,body{margin:0;height:100%;background:#05030c;overflow:hidden;touch-action:none}canvas{display:block;width:100vw;height:100dvh}
+#hud{position:fixed;left:12px;top:12px;z-index:40;color:#f4eefc;font:600 12px system-ui;background:#0d0a18b8;border:1px solid #ffffff33;border-radius:14px;padding:10px 12px;max-width:min(340px,78vw);backdrop-filter:blur(10px)}
+#hud h1{font:400 22px Georgia,serif;margin:0 0 4px}#hud p{margin:3px 0;line-height:1.45;color:#e8def5}
+#hud .row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}#hud button{background:#ffffff18;color:#fff;border:1px solid #ffffff44;border-radius:999px;padding:7px 11px;font:700 12px system-ui;cursor:pointer}
+#hud button.on{background:#e879c6;color:#160a1c}#hud label{display:flex;justify-content:space-between;gap:8px;margin:4px 0;align-items:center}#hud input[type=range]{flex:1;accent-color:#e879c6;min-width:80px}
+@media(max-width:640px){#hud{max-width:58vw;padding:8px 10px}#hud p{display:none}#hud h1{font-size:18px}#hud label{display:none}#hud label:last-of-type{display:flex}}</style></head><body>
+<canvas id="cv"></canvas>
+<div id="hud"><h1>Creature Stage</h1>
+<p><b>Move</b> WASD / drag &nbsp;·&nbsp; <b>Look</b> arrows / second finger — independently. Space = bloom pulse. 1/2/3 scenes. Gamepad: left stick moves, right stick looks.</p>
+<div class="row"><button data-scene="0" class="on">Iris</button><button data-scene="1">Ember</button><button data-scene="2">Venom</button><button id="pulse">Bloom pulse</button><button id="save">Save scene</button><button id="recall">Recall</button></div>
+<label>Deck A mandala <input id="dA" type="range" min="0" max="1" step=".01" value=".8"></label>
+<label>Deck B slices <input id="dB" type="range" min="0" max="1" step=".01" value=".7"></label>
+<label>Deck C snakes <input id="dC" type="range" min="0" max="1" step=".01" value="1"></label>
+<label>Deck D tentacles <input id="dD" type="range" min="0" max="1" step=".01" value="1"></label>
+<label>Blend <select id="blend"><option>source-over</option><option>screen</option><option>lighter</option><option>difference</option></select></label>
+</div>
+<script src="controls.js"></script>
+<script>
+/* Chrysalis Creature Stage — original code/assets, Jennipher Laura / MelodicBloom.
+   Inspired by the technique of independent move/look creature control over slice maps;
+   no source footage, artwork, text, or audio reused.
+   PHYSICS / MATH
+   - Tentacles & snake bodies: Verlet integration  x' = x + (x - x_prev)(1-damping) + a dt^2
+     with iterative distance constraints |x_{i+1}-x_i| = L (position-based dynamics).
+   - Eye body: spring-mass-damper  F = -k(x-target) - c v,  semi-implicit Euler, dt clamped.
+   - Gaze: critically damped spring (c = 2 sqrt(k m)) for saccade-like settle without overshoot.
+   - Snakes follow parametric slice curves r(theta) with arc-length-ish phase advance.
+   - Cornea highlight: Schlick Fresnel  F = F0 + (1-F0)(1-cos theta)^5, F0=((n-1)/(n+1))^2, n=1.376.
+   - Thin-film iris: interference phase  delta = 4 pi n d cos(theta)/lambda  mapped to hue.
+   Touch/pointer is wired separately from audio: __lab bass/beat only modulate glow/pulse. */
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+let W,H,DPR;function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0)}addEventListener('resize',resize);resize();
+const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const scenes=[{name:'Iris',hue:275,iris:190,bg:'#07041a'},{name:'Ember',hue:18,iris:42,bg:'#140602'},{name:'Venom',hue:130,iris:95,bg:'#021208'}];
+let scene=0,pulseT=0;
+const eye={x:innerWidth/2,y:innerHeight*.42,vx:0,vy:0,tx:innerWidth/2,ty:innerHeight*.42,gx:0,gy:0,gvx:0,gvy:0,gtx:0,gty:0,R:64};
+const keys={};addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=1;if(e.key===' '){pulseT=1;e.preventDefault()}if(['1','2','3'].includes(e.key))setScene(+e.key-1);if(e.key.startsWith('Arrow'))e.preventDefault()});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=0);
+function setScene(i){scene=i;document.querySelectorAll('[data-scene]').forEach((b,j)=>b.classList.toggle('on',j===i))}
+document.querySelectorAll('[data-scene]').forEach(b=>b.onclick=()=>setScene(+b.dataset.scene));
+document.getElementById('pulse').onclick=()=>pulseT=1;
+document.getElementById('save').onclick=()=>{localStorage.setItem('creature-stage',JSON.stringify({scene,d:['dA','dB','dC','dD'].map(id=>document.getElementById(id).value),blend:document.getElementById('blend').value}))};
+document.getElementById('recall').onclick=()=>{try{const s=JSON.parse(localStorage.getItem('creature-stage'));if(!s)return;setScene(s.scene);['dA','dB','dC','dD'].forEach((id,i)=>document.getElementById(id).value=s.d[i]);document.getElementById('blend').value=s.blend}catch(e){}};
+// slices: stage map zones creatures can grab (include) vs excluded
+const slices=[];for(let i=0;i<7;i++)slices.push({a:i/7*Math.PI*2,r:.30+((i*37)%10)/10*.34,w:.10+((i*53)%10)/10*.10,inc:i%3!==2});
+// Verlet chains (tentacles rooted around eye, snakes free-following slice curves)
+function chain(n,seg){const p=[];for(let i=0;i<n;i++)p.push({x:eye.x,y:eye.y,px:eye.x,py:eye.y});return{p,seg}}
+const tentacles=[];for(let i=0;i<9;i++){const c=chain(16,13),a=i/9*Math.PI*2;c.p.forEach((q,j)=>{q.x=eye.x+Math.cos(a)*(50+j*13);q.y=eye.y+Math.sin(a)*(50+j*13);q.px=q.x;q.py=q.y});tentacles.push({...c,ang:a})}
+const snakes=[];for(let i=0;i<3;i++)snakes.push({...chain(26,11),phase:i*2.1,slice:i*2});
+function verlet(c,dt,ax,ay){const damp=.92;for(let i=1;i<c.p.length;i++){const q=c.p[i],vx=(q.x-q.px)*damp,vy=(q.y-q.py)*damp;q.px=q.x;q.py=q.y;q.x+=vx+ax*dt*dt;q.y+=vy+ay*dt*dt}
+ for(let it=0;it<3;it++)for(let i=0;i<c.p.length-1;i++){const a=c.p[i],b=c.p[i+1];let dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1e-4,diff=(d-c.seg)/d*.5;
+  if(i>0){a.x+=dx*diff;a.y+=dy*diff}b.x-=dx*diff;b.y-=dy*diff}}
+// pointer: first = move target, second = gaze target (separate wiring)
+const pointers=new Map();
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pointers.set(e.pointerId,{x:e.clientX,y:e.clientY})});
+cv.addEventListener('pointermove',e=>{if(pointers.has(e.pointerId))pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ else{eye.gtx=(e.clientX/W-.5)*2;eye.gty=(e.clientY/H-.5)*2}});
+const drop=e=>pointers.delete(e.pointerId);cv.addEventListener('pointerup',drop);cv.addEventListener('pointercancel',drop);
+function slicePoint(s,t){if(!s)s=slices[0];const cx=W/2,cy=H/2,R=Math.min(W,H)*s.r;const th=s.a+Math.sin(t*.25+s.a)*.35;
+ return{x:cx+Math.cos(th)*R*(1+.18*Math.sin(t*.7+s.a*3)),y:cy+Math.sin(th)*R*.78}}
+let last=performance.now(),T=0;
+function frame(now){requestAnimationFrame(frame);let dt=Math.min(.033,(now-last)/1000);last=now;if(reduced)dt*=.25;const _sp=window.__lab?__lab.effSpeed:1;T+=dt*(isFinite(_sp)&&_sp?_sp:1);if(!isFinite(T))T=0;
+ const lab=window.__lab||{},bass=lab.bass||0,beat=lab.beat||0,glow=lab.effGlow||1,hueRace=lab.effHue||1;
+ // input -> move target (WASD / first pointer / gamepad left) ; gaze (arrows / 2nd pointer / right stick)
+ const sp=340*dt;if(keys.w)eye.ty-=sp;if(keys.s)eye.ty+=sp;if(keys.a)eye.tx-=sp;if(keys.d)eye.tx+=sp;
+ let gx=0,gy=0;if(keys.arrowleft)gx-=1;if(keys.arrowright)gx+=1;if(keys.arrowup)gy-=1;if(keys.arrowdown)gy+=1;
+ const pts=[...pointers.values()];if(pts[0]){eye.tx=pts[0].x;eye.ty=pts[0].y}
+ if(pts[1]){eye.gtx=(pts[1].x/W-.5)*2;eye.gty=(pts[1].y/H-.5)*2}else if(gx||gy){eye.gtx=gx;eye.gty=gy}
+ const gp=navigator.getGamepads&&[...navigator.getGamepads()].find(Boolean);
+ if(gp){const dz=v=>Math.abs(v)>.14?v:0;eye.tx+=dz(gp.axes[0])*sp*1.6;eye.ty+=dz(gp.axes[1])*sp*1.6;
+  if(dz(gp.axes[2])||dz(gp.axes[3])){eye.gtx=dz(gp.axes[2]);eye.gty=dz(gp.axes[3])}
+  if(gp.buttons[0]&&gp.buttons[0].pressed)pulseT=Math.max(pulseT,.9)}
+ eye.tx=Math.max(60,Math.min(W-60,eye.tx));eye.ty=Math.max(60,Math.min(H-60,eye.ty));
+ // spring-mass body
+ const k=26,c=2*Math.sqrt(k)*.82;eye.vx+=(-k*(eye.x-eye.tx)-c*eye.vx)*dt;eye.vy+=(-k*(eye.y-eye.ty)-c*eye.vy)*dt;
+ eye.x+=eye.vx*dt;eye.y+=eye.vy*dt;
+ // critically damped gaze
+ const kg=90,cg=2*Math.sqrt(kg);eye.gvx+=(-kg*(eye.gx-eye.gtx)-cg*eye.gvx)*dt;eye.gvy+=(-kg*(eye.gy-eye.gty)-cg*eye.gvy)*dt;
+ eye.gx+=eye.gvx*dt;eye.gy+=eye.gvy*dt;
+ pulseT=Math.max(0,pulseT-dt*1.4);
+ const sc=scenes[scene],hue=(sc.hue+T*14*hueRace)%360;
+ ctx.globalCompositeOperation='source-over';ctx.fillStyle=sc.bg;ctx.fillRect(0,0,W,H);
+ const blend=document.getElementById('blend').value,deck=id=>+document.getElementById(id).value;
+ // Deck A: mandala ground
+ if(deck('dA')>0){ctx.save();ctx.globalAlpha=deck('dA');ctx.globalCompositeOperation=blend;ctx.translate(W/2,H/2);
+  const R=Math.min(W,H)*.46;for(let ring=0;ring<5;ring++){ctx.beginPath();
+   for(let i=0;i<=180;i++){const th=i/180*Math.PI*2,r=R*(.25+ring*.17)*(1+.10*Math.cos(th*12+T*.6+ring));const x=Math.cos(th)*r,y=Math.sin(th)*r*.82;i?ctx.lineTo(x,y):ctx.moveTo(x,y)}
+   ctx.strokeStyle=`hsla(${(hue+ring*36)%360},90%,${58+ring*5}%,.55)`;ctx.lineWidth=2+ring;ctx.stroke()}ctx.restore()}
+ // Deck B: slice map
+ if(deck('dB')>0){ctx.save();ctx.globalAlpha=deck('dB');ctx.globalCompositeOperation=blend;
+  slices.forEach((s,i)=>{const p=slicePoint(s,T),r=Math.min(W,H)*s.w;
+   ctx.beginPath();ctx.arc(p.x,p.y,r,0,7);ctx.strokeStyle=s.inc?`hsla(${hue},95%,70%,.8)`:'rgba(255,255,255,.22)';
+   ctx.setLineDash(s.inc?[]:[6,7]);ctx.lineWidth=2;ctx.stroke();ctx.setLineDash([]);
+   ctx.fillStyle='rgba(255,255,255,.75)';ctx.font='700 11px system-ui';ctx.fillText(s.inc?'grab':'off',p.x-13,p.y-r-6)});ctx.restore()}
+ // Deck C: snakes follow included slices (Verlet bodies, head steered to slice curve)
+ if(deck('dC')>0){ctx.save();ctx.globalAlpha=deck('dC');ctx.globalCompositeOperation=blend;ctx.lineCap='round';
+  snakes.forEach((sn,si)=>{const inc=slices.filter(s=>s.inc),s=inc[(si+Math.floor(T/6))%inc.length];
+   const head=slicePoint(s,T+si);head.x+=Math.cos(T*1.3+sn.phase)*36;head.y+=Math.sin(T*1.7+sn.phase)*28;
+   sn.p[0].x=head.x;sn.p[0].y=head.y;verlet(sn,dt,0,60);
+   for(let i=sn.p.length-1;i>0;i--){const a=sn.p[i],b=sn.p[i-1];ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);
+    ctx.strokeStyle=`hsla(${(hue+si*70+i*4)%360},95%,${52+i}%,.92)`;ctx.lineWidth=Math.max(2,14*(1-i/sn.p.length));ctx.stroke()}
+   ctx.beginPath();ctx.arc(head.x,head.y,7,0,7);ctx.fillStyle='#fff';ctx.fill()});ctx.restore()}
+ // Deck D: tentacles (Verlet, rooted at eye rim, gravity + sway)
+ if(deck('dD')>0){ctx.save();ctx.globalAlpha=deck('dD');ctx.globalCompositeOperation=blend;ctx.lineCap='round';
+  tentacles.forEach((tn,ti)=>{const a=tn.ang+T*.35;tn.p[0].x=eye.x+Math.cos(a)*eye.R*.82;tn.p[0].y=eye.y+Math.sin(a)*eye.R*.82;
+   const curl=Math.sin(T*2.2+ti*1.7)*700;verlet(tn,dt,Math.cos(a)*380-Math.sin(a)*curl,Math.sin(a)*380+Math.cos(a)*curl-80+bass*500);
+   for(let i=tn.p.length-1;i>0;i--){const p=tn.p[i],q=tn.p[i-1];ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);
+    ctx.strokeStyle=`hsla(${(hue+40+ti*22)%360},92%,${46+i*2}%,.95)`;ctx.lineWidth=Math.max(1.2,13*(1-i/tn.p.length));ctx.stroke()}});ctx.restore()}
+ // eye creature: sclera, thin-film iris, pupil tracking gaze, Schlick cornea glint
+ ctx.save();ctx.globalCompositeOperation='source-over';
+ const R=eye.R*(1+pulseT*.22+beat*.08),px=eye.x+eye.gx*R*.34,py=eye.y+eye.gy*R*.30;
+ const g=ctx.createRadialGradient(eye.x-R*.35,eye.y-R*.4,R*.1,eye.x,eye.y,R);
+ g.addColorStop(0,'#ffffff');g.addColorStop(.72,'#e9e2ff');g.addColorStop(1,`hsl(${hue},70%,72%)`);
+ ctx.beginPath();ctx.arc(eye.x,eye.y,R,0,7);ctx.fillStyle=g;ctx.shadowColor=`hsla(${hue},100%,70%,.9)`;ctx.shadowBlur=34*glow+pulseT*60;ctx.fill();ctx.shadowBlur=0;
+ const film=(Math.cos(Math.atan2(eye.gy,eye.gx))*90+T*30)%360;
+ const ig=ctx.createRadialGradient(px,py,2,px,py,R*.52);
+ ig.addColorStop(0,`hsl(${(sc.iris+film)%360},100%,72%)`);ig.addColorStop(.55,`hsl(${(sc.iris+120+film)%360},95%,48%)`);ig.addColorStop(1,`hsl(${hue},90%,26%)`);
+ ctx.beginPath();ctx.arc(px,py,R*.52,0,7);ctx.fillStyle=ig;ctx.fill();
+ ctx.strokeStyle='rgba(255,255,255,.65)';ctx.lineWidth=1.4;
+ for(let i=0;i<24;i++){const a=i/24*Math.PI*2+T*.4;ctx.beginPath();ctx.moveTo(px+Math.cos(a)*R*.16,py+Math.sin(a)*R*.16);ctx.lineTo(px+Math.cos(a)*R*.5,py+Math.sin(a)*R*.5);ctx.stroke()}
+ ctx.beginPath();ctx.arc(px,py,R*(.20-pulseT*.05),0,7);ctx.fillStyle='#05030c';ctx.fill();
+ const F0=Math.pow((1.376-1)/(1.376+1),2),fres=F0+(1-F0)*Math.pow(1-Math.min(1,Math.hypot(eye.gx,eye.gy)*.7),5);
+ ctx.beginPath();ctx.arc(px-R*.16,py-R*.20,R*.11,0,7);ctx.fillStyle=`rgba(255,255,255,${.55+fres})`;ctx.fill();
+ if(pulseT>0){ctx.beginPath();ctx.arc(eye.x,eye.y,R+(1-pulseT)*190,0,7);ctx.strokeStyle=`hsla(${hue},100%,75%,${pulseT*.8})`;ctx.lineWidth=4;ctx.stroke()}
+ ctx.restore();
+}
+requestAnimationFrame(frame);
+</script></body></html>
