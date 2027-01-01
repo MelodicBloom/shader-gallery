@@ -2,55 +2,74 @@
 <title>Chrysalis Dispersion — Jennipher Laura</title>
 <meta name="description" content="A mandala lens that splits white light. Drag to pull the glass, scroll to change what it is made of.">
 <style>
-*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#07060d;color:#f4eefc;font-family:Georgia,'Times New Roman',serif;overflow-x:hidden}
+:root{--bg:#07060d;--ink:#f4eefc;--ink2:#e8def5;--accent:#f0b7d8;--meta:#bfe8ff;--card:#0d0a18cc;--line:#ffffff2a;--pill:#ffffff18;--pill-line:#ffffff33;--link:#ffd6ef;--shadow:0 2px 24px #000}
+body[data-theme="light"]{--bg:#efeaf6;--ink:#241536;--ink2:#3d2a55;--accent:#a51e6e;--meta:#075a7d;--card:#ffffffd9;--line:#3d2a5533;--pill:#ffffffb8;--pill-line:#3d2a5540;--link:#8f1460;--shadow:0 1px 18px #ffffffcc}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--ink);font-family:Georgia,'Times New Roman',serif;overflow-x:hidden;transition:background .4s,color .4s}
 #gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:pan-y;cursor:grab}#gl:active{cursor:grabbing}
 main{position:relative;z-index:2;pointer-events:none}
-section{min-height:100svh;display:flex;flex-direction:column;justify-content:center;padding:8vh 6vw;max-width:560px;text-shadow:0 2px 24px #000}
+section{min-height:100svh;display:flex;flex-direction:column;justify-content:center;padding:8vh 6vw;max-width:560px;text-shadow:var(--shadow)}
 h1{font-size:clamp(3rem,9vw,6.5rem);line-height:.9;margin:0 0 1rem;font-weight:400}h2{font-size:clamp(2.2rem,6vw,4rem);margin:0 0 .6rem;font-weight:400}
-p{font-size:1.12rem;line-height:1.65;color:#e8def5}.eyebrow{letter-spacing:.28em;text-transform:uppercase;font:700 .72rem system-ui;color:#f0b7d8}
-.meta{font:600 .9rem system-ui;color:#bfe8ff}.hint{font:600 .85rem system-ui;color:#fff;background:#ffffff18;border:1px solid #ffffff33;border-radius:999px;padding:.6rem 1rem;width:max-content;backdrop-filter:blur(8px)}
-.card{pointer-events:auto;background:#0d0a18cc;border:1px solid #ffffff2a;border-radius:20px;padding:1.2rem;backdrop-filter:blur(12px)}
+p{font-size:1.12rem;line-height:1.65;color:var(--ink2)}.eyebrow{letter-spacing:.28em;text-transform:uppercase;font:700 .72rem system-ui;color:var(--accent)}
+.meta{font:600 .9rem system-ui;color:var(--meta);line-height:1.55}.hint{font:600 .85rem system-ui;color:var(--ink);background:var(--pill);border:1px solid var(--pill-line);border-radius:999px;padding:.6rem 1rem;width:max-content;max-width:92vw;backdrop-filter:blur(8px)}
+.card{pointer-events:auto;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:1.2rem;backdrop-filter:blur(12px)}
 label{display:block;font:600 .85rem system-ui;margin:1rem 0 .3rem}input{width:100%;accent-color:#e879c6}
-a{color:#ffd6ef;pointer-events:auto}footer{padding:4rem 6vw;font:600 .85rem system-ui;color:#cfc4e6}
-@media(max-width:700px){section{justify-content:flex-end;padding-bottom:10vh;max-width:none}h1{font-size:3.4rem}}
+a{color:var(--link);pointer-events:auto}footer{padding:4rem 6vw;font:600 .85rem system-ui;color:var(--ink2)}
+#controls{position:fixed;top:.8rem;right:.8rem;z-index:5;display:flex;flex-direction:column;gap:.45rem;align-items:flex-end}
+#controls button{font:600 .8rem system-ui;color:var(--ink);background:var(--pill);border:1px solid var(--pill-line);border-radius:999px;padding:.5rem .85rem;cursor:pointer;backdrop-filter:blur(8px)}
+#controls button:hover{border-color:var(--accent)}#controls button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#controls button[aria-pressed="true"]{background:var(--accent);color:#1c0a18}
+#telemetry{position:fixed;left:.8rem;bottom:.8rem;z-index:5;font:600 .72rem/1.5 ui-monospace,Menlo,monospace;color:var(--ink);background:var(--pill);border:1px solid var(--pill-line);border-radius:12px;padding:.45rem .7rem;backdrop-filter:blur(8px);pointer-events:none;max-width:92vw}
+#fallback{position:fixed;inset:0;z-index:1;display:none}
+#fallback canvas{width:100%;height:100%;display:block}
+#fallback .msg{position:absolute;left:50%;top:12%;transform:translateX(-50%);width:min(92vw,480px);background:var(--card);border:1px solid var(--line);border-radius:16px;padding:1rem 1.2rem;font:600 .9rem/1.55 system-ui;color:var(--ink);backdrop-filter:blur(10px)}
+@media(max-width:700px){section{justify-content:flex-end;padding-bottom:12vh;max-width:none}h1{font-size:3.4rem}#telemetry{font-size:.64rem}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}body{transition:none}}
 </style></head><body>
 <canvas id="gl" aria-label="Interactive 3D optical glass splitting light over a Chrysalis mandala"></canvas>
+<div id="fallback" role="alert"><canvas id="fallbackCanvas" width="720" height="720" aria-label="Static Chrysalis mandala"></canvas>
+<div class="msg">This piece is drawn live with WebGL2, which this browser could not start — so here is the Chrysalis mandala as a still. The material notes below still read in full. Try a recent browser with hardware acceleration enabled for the moving glass.</div></div>
+<div id="controls">
+<button id="themeBtn" type="button" aria-pressed="false">Light mode</button>
+<button id="motionBtn" type="button" aria-pressed="false">Still motion</button>
+<button id="micBtn" type="button" aria-pressed="false">Mic: light reacts to sound</button>
+</div>
+<div id="telemetry" aria-hidden="true">starting…</div>
 <main>
 <section data-ior="1.50" data-abbe="38" data-shape="0"><div class="eyebrow">Chrysalis · Live optics</div><h1>Dispersion</h1>
 <p>White light travels as a chorus. A curved, clear surface slows each colour by a different amount — so at the edge of the glass, the chorus separates.</p>
 <p class="hint">Drag sideways to pull the lens · Scroll up/down to change its material</p></section>
 
-<section data-ior="1.333" data-abbe="55.7" data-shape="0"><h2>Water</h2><p class="meta">Refractive index 1.333 · Abbe number 55.7</p>
+<section id="water" data-ior="1.333" data-abbe="55.7" data-shape="0"><h2>Water</h2><p class="meta">Refractive index 1.333 · Abbe number 55.7</p>
 <p>A rainbow is this same parting at weather scale. Raindrops return red and violet at slightly different angles, painting separate rings across the sky.</p></section>
 
-<section data-ior="1.517" data-abbe="64.2" data-shape="1"><h2>Crown glass</h2><p class="meta">N-BK7 · Index 1.517 · Abbe 64.2</p>
+<section id="crown" data-ior="1.517" data-abbe="64.2" data-shape="1"><h2>Crown glass</h2><p class="meta">N-BK7 · Index 1.517 · Abbe 64.2</p>
 <p>The quiet glass of lenses. A high Abbe number keeps colours close, so cameras and spectacles can hold a sharp edge.</p></section>
 
-<section data-ior="1.785" data-abbe="25.7" data-shape="2"><h2>Dense flint</h2><p class="meta">N-SF11 · Index 1.785 · Abbe 25.7</p>
+<section id="flint" data-ior="1.785" data-abbe="25.7" data-shape="2"><h2>Dense flint</h2><p class="meta">N-SF11 · Index 1.785 · Abbe 25.7</p>
 <p>Heavy oxides bend light hard and spread it wide. Paired with crown glass, its colour error can cancel the crown's — a partnership telescopes have used for centuries.</p></section>
 
-<section data-ior="2.417" data-abbe="55" data-shape="3"><h2>Diamond</h2><p class="meta">Index 2.417 · Abbe about 55</p>
+<section id="diamond" data-ior="2.417" data-abbe="55" data-shape="3"><h2>Diamond</h2><p class="meta">Index 2.417 · Abbe about 55</p>
 <p>Its fire comes from steep facets and a very high index. Light bounces inside until it escapes at an angle where tiny index differences become broad colour.</p></section>
 
-<section data-ior="1.544" data-abbe="69.9" data-shape="4"><h2>Rock crystal</h2><p class="meta">Quartz · Index 1.544 · Abbe 69.9</p>
+<section id="quartz" data-ior="1.544" data-abbe="69.9" data-shape="4"><h2>Rock crystal</h2><p class="meta">Quartz · Index 1.544 · Abbe 69.9</p>
 <p>Clear quartz barely spreads colour alone; the cut does the work. Many small facets catch light in turn as the piece moves, flashing one group after another.</p></section>
 
 <section id="custom" data-custom="1" data-shape="1"><h2>Make your own</h2><div class="card">
 <p>Most clear materials sit between index 1.3–2.4 and Abbe 20–90. Lower Abbe, wider rainbow.</p>
 <label>Refractive index <span id="iorVal">1.620</span></label><input id="ior" type="range" min="1.3" max="2.4" step="0.001" value="1.62">
 <label>Abbe number <span id="abbeVal">30.0</span></label><input id="abbe" type="range" min="20" max="90" step="0.1" value="30">
-<p class="meta" id="derived"></p></div></section>
+<p class="meta" id="derived"></p>
+<p class="meta" id="closest"></p></div></section>
 
-<section data-ior="1.785" data-abbe="25.7" data-shape="2"><h2>How this is drawn</h2>
-<p>No photographs, no 3D model. One WebGL2 fragment shader ray-marches five architectural glass forms over a procedural Chrysalis mandala, tracing Snell refraction, internal reflection, and Cauchy dispersion at seven wavelengths (amplified 3×).</p>
+<section id="how" data-ior="1.785" data-abbe="25.7" data-shape="2"><h2>How this is drawn</h2>
+<p>No photographs, no 3D model. One WebGL2 fragment shader ray-marches five architectural glass forms over a procedural Chrysalis mandala, tracing Snell refraction at five to nine wavelengths (Cauchy dispersion from each material's index and Abbe number, amplified 3×; the count adapts to your device). Entry reflection follows Schlick's Fresnel approximation with the true exponent of five; inside the glass, exact unpolarised Fresnel equations split every internal hit into the part that escapes and the part that reflects — past the critical angle that split becomes total internal reflection, so diamond and flint genuinely trap and re-route light before it leaves. Escaping rays are dimmed by Beer–Lambert absorption along their path inside, then projected onto the mandala wall, where a spectral caustic pattern is focused inside the traced shadow. A soft depth-of-field blend and an in-shader bloom halo finish the edge, and an ACES filmic curve rolls off the highlights. Resolution and quality step down on slower phones and back up when there is headroom; the readout at lower left shows the live frame rate, render scale and tier. The optional microphone button lets bass swell the caustic and treble widen the rainbow — sound is analysed on your device only, never recorded or sent anywhere. Light mode and still motion are in the top corner; still motion is also honoured automatically if your system asks for reduced motion.</p>
 <p>By Jennipher Laura · <a href="https://www.instagram.com/jennipher.laura/">@jennipher.laura</a> · <a href="mailto:qt.314wink@gmail.com">qt.314wink@gmail.com</a></p></section>
 <footer>Chrysalis Dispersion — drag, scroll, split the light.</footer>
 </main>
 <script>
 const c = document.getElementById('gl');
-const gl = c.getContext('webgl2', { antialias: false, powerPreference: 'high-performance' });
-if (!gl) { alert('WebGL2 is required to render the 3D optical shader.'); }
-
+let gl = null;
+try { gl = c.getContext('webgl2', { antialias: false, powerPreference: 'high-performance' }); } catch (e) { gl = null; }
 
 const vs = `#version 300 es
 in vec2 p;
@@ -63,6 +82,10 @@ out vec4 fragColor;
 uniform vec2 R;
 uniform float T, IOR, ABBE, SHAPE, PULL_ACTIVE;
 uniform vec2 PULL;
+uniform float QUALITY;   // 0 low (5 wl), 1 medium (7 wl), 2 high (9 wl)
+uniform float THEME;     // 0 dark studio, 1 light studio
+uniform vec3 AUDIO;      // bass, treble, level (0..1, smoothed in JS)
+uniform float AUDIO_ON;
 
 const float PI = 3.14159265;
 const float WALL_Z = -1.45;
@@ -99,6 +122,14 @@ vec3 mandala(vec2 p) {
   return col;
 }
 
+// Wall colour: the mandala itself is untouched; light mode re-prints it
+// as a pale studio backdrop so the glass still reads against it.
+vec3 wallColor(vec2 p) {
+  vec3 m = mandala(p);
+  vec3 light = vec3(0.94, 0.92, 0.98) * 0.86 + m * 0.40;
+  return mix(m, light, THEME);
+}
+
 // --- 5 Architectural 3D Glass SDF Primitives ---
 
 // 0: Surface-tension liquid drop
@@ -129,34 +160,44 @@ float sdPrism(vec3 p) {
   return tri - 0.018;
 }
 
-// 3: Brilliant-cut diamond (Crown table, bezel facets, girdle, steep pavilion)
+// 3: Brilliant-cut diamond — flat table, crown facets sloping out to a
+// distinct girdle band, then a steep pavilion converging to a small
+// culet flat. 8-fold facet quantisation with a faint 16-fold star-facet
+// modulation so the silhouette breaks into planes, not a cone.
 float sdDiamond(vec3 p) {
   p.xz *= rot(T * 0.22);
   p.yz *= rot(0.32);
   float a = atan(p.z, p.x);
-  // 8-fold radial facet quantization for crisp pavilion/crown planes
   float seg = PI / 4.0;
   float fa = mod(a + seg * 0.5, seg) - seg * 0.5;
   float r = length(p.xz) * cos(fa * 0.85);
-  float table = p.y - 0.24;
-  float crown = (r - 0.36) * 0.72 + (p.y - 0.24) * 0.69;
+  r *= 1.0 + 0.018 * cos(a * 16.0);
+  float table = p.y - 0.26;
+  float crown = (r - 0.34) * 0.63 + (p.y - 0.26) * 0.77;   // table edge -> girdle
   float girdle = r - 0.56;
-  float pavilion = (r - 0.56) * 0.80 - (p.y - 0.04) * 0.60;
-  return max(max(table, crown), max(girdle, pavilion)) - 0.006;
+  float pavilion = (r - p.y - 0.54) * 0.7071;               // girdle -> culet
+  float culet = -p.y - 0.56;
+  return max(max(table, crown), max(girdle, max(pavilion, culet))) - 0.006;
 }
 
-// 4: Faceted hexagonal rock crystal (Quartz)
+// 4: Faceted hexagonal rock crystal (Quartz) — gently tapering prism
+// shaft with fine horizontal striations, an asymmetric rhombohedral
+// termination (one side of the point sits higher, as in natural quartz)
+// and a smaller termination below.
 float sdCrystal(vec3 p) {
   p.xz *= rot(T * 0.28);
   p.xy *= rot(0.35);
   vec3 q = abs(p);
-  // Hexagonal prism shaft
-  float hex = max(q.x * 0.866025 + q.z * 0.5, q.z) - 0.34;
-  // Pyramidal termination caps
-  float capTop = (q.x * 0.866025 + q.z * 0.5) * 0.75 + (q.y - 0.38) * 0.66;
-  float capFace = q.z * 0.75 + (q.y - 0.38) * 0.66;
-  float tip = q.y - 0.68;
-  return max(max(hex, tip), max(capTop, capFace)) - 0.008;
+  float taper = 0.34 - 0.035 * smoothstep(-0.4, 0.45, p.y);
+  float hex = max(q.x * 0.866025 + q.z * 0.5, q.z) - taper;
+  hex -= 0.0028 * sin(p.y * 64.0); // prism striations
+  float hexDist = max(q.x * 0.866025 + q.z * 0.5, q.z);
+  float capTop = (hexDist - 0.30) * 0.72 + (p.y - 0.40 - 0.10 * p.x) * 0.69;
+  float capFace = (q.z - 0.30) * 0.72 + (p.y - 0.40 - 0.10 * p.x) * 0.69;
+  float tip = p.y - 0.70 - 0.06 * p.x;
+  float capBot = (hexDist - 0.32) * 0.80 + (-p.y - 0.42) * 0.60;
+  float base = -p.y - 0.60;
+  return max(max(hex, tip), max(max(capTop, capFace), max(capBot, base))) - 0.008;
 }
 
 float evalPrimitive(int idx, vec3 p) {
@@ -202,55 +243,105 @@ vec3 calcNormal(vec3 p) {
 }
 
 // --- Cauchy Dispersion Equation: n(lambda) from n_d (587.6nm) and Abbe V_d ---
-// Amplified 3.0x so physical dispersion differences (e.g. Diamond vs Water) read clearly
+// Amplified 3.0x so physical dispersion differences (e.g. Diamond vs Water)
+// read clearly. Treble from the optional mic widens the spread a little.
 float cauchyIOR(float nd, float vd, float t01) {
   // t01 = 0.0 is violet (400nm, bends MOST), t01 = 1.0 is red (700nm, bends LEAST)
   float lambda = mix(0.400, 0.700, t01); // micrometers
   float lambdaD = 0.5876;
   // nF - nC = (nd - 1) / vd; 1/lambdaF^2 - 1/lambdaC^2 = 1/0.4861^2 - 1/0.6563^2 = 1.910
   float B = ((nd - 1.0) / max(vd, 10.0)) / 1.910;
-  float dispExaggeration = 3.0;
+  float dispExaggeration = 3.0 * (1.0 + AUDIO_ON * AUDIO.y * 0.45);
   return nd + dispExaggeration * B * (1.0 / (lambda * lambda) - 1.0 / (lambdaD * lambdaD));
 }
 
-// Trace a single monochromatic ray through the glass (Snell entry + TIR bounces + exit to mandala plane)
+// Schlick's Fresnel approximation, proper form: F0 at normal incidence
+// for this wavelength's index, fifth-power grazing rise.
+float fresnelSchlick(float ior, float cosTheta) {
+  float f0 = pow((ior - 1.0) / (ior + 1.0), 2.0);
+  return f0 + (1.0 - f0) * pow(1.0 - clamp(cosTheta, 0.0, 1.0), 5.0);
+}
+
+// Exact unpolarised dielectric Fresnel reflectance for a ray going from
+// medium n1 to n2. Returns 1.0 exactly when sin^2(theta_t) > 1, i.e.
+// past the critical angle — total internal reflection falls out of the
+// equations rather than being faked with a threshold.
+float fresnelDielectric(float cosI, float n1, float n2) {
+  float eta = n1 / n2;
+  float sin2T = eta * eta * (1.0 - cosI * cosI);
+  if (sin2T >= 1.0) return 1.0; // TIR
+  float cosT = sqrt(1.0 - sin2T);
+  float rs = (n1 * cosI - n2 * cosT) / (n1 * cosI + n2 * cosT);
+  float rp = (n1 * cosT - n2 * cosI) / (n1 * cosT + n2 * cosI);
+  return 0.5 * (rs * rs + rp * rp);
+}
+
+// Project an escaped ray onto the mandala wall.
+vec3 projectToWall(vec3 pos, vec3 dir) {
+  float tPlane = (WALL_Z - pos.z) / min(dir.z, -0.08);
+  vec2 wallUV = pos.xy + dir.xy * max(tPlane, 0.0);
+  return wallColor(wallUV * 0.72 + vec2(0.0, T * 0.01));
+}
+
+// Trace one monochromatic ray through the glass. At every internal hit
+// the exact Fresnel split is applied: the transmitted fraction escapes
+// to the wall (dimmed by Beer-Lambert absorption over the path travelled
+// inside), the reflected fraction keeps bouncing — under TIR that is
+// all of it. The exit surface is bisected for an accurate hit point.
 vec3 traceWavelength(vec3 ro, vec3 rd, vec3 hitPos, vec3 nEnter, float ior) {
-  // Refract into glass (air 1.0 -> glass ior)
   vec3 dir = refract(rd, nEnter, 1.0 / ior);
   if (length(dir) < 0.001) dir = reflect(rd, nEnter);
+  dir = normalize(dir);
   vec3 pos = hitPos + dir * 0.015;
-  // March inside glass with up to 3 internal bounces (captures Diamond / Prism TIR)
-  for (int bounce = 0; bounce < 4; bounce++) {
+  int maxBounces = QUALITY > 1.5 ? 6 : (QUALITY > 0.5 ? 5 : 3);
+  int maxSteps = QUALITY > 1.5 ? 36 : (QUALITY > 0.5 ? 28 : 20);
+  vec3 accum = vec3(0.0);
+  float weight = 1.0;   // energy still inside the glass
+  float pathLen = 0.0;  // distance travelled inside, for absorption
+  for (int bounce = 0; bounce < 6; bounce++) {
+    if (bounce >= maxBounces) break;
     float tIn = 0.0;
+    float tPrev = 0.0;
     bool hitExit = false;
     for (int step = 0; step < 36; step++) {
+      if (step >= maxSteps) break;
       float d = mapGlass(pos + dir * tIn);
-      if (d > 0.0) {
-        hitExit = true;
-        break;
-      }
+      if (d > 0.0) { hitExit = true; break; }
+      tPrev = tIn;
       tIn += max(-d, 0.012);
       if (tIn > 2.2) break;
     }
-    if (!hitExit) break;
-    pos = pos + dir * tIn;
-    vec3 nExit = -calcNormal(pos); // inward normal for exit refraction
-    vec3 refrOut = refract(dir, nExit, ior);
-    if (length(refrOut) > 0.001) {
-      // Escaped into air! Project onto mandala back-plane
-      dir = normalize(refrOut);
-      pos += dir * 0.02;
-      break;
-    } else {
-      // Total Internal Reflection (angle > critical angle asin(1/ior))
-      dir = reflect(dir, nExit);
-      pos += dir * 0.015;
+    if (!hitExit) break; // trapped / lost: contributes nothing (honest dimming)
+    // Bisect between last-inside and first-outside for the true surface.
+    float lo = tPrev, hi = tIn;
+    for (int i = 0; i < 3; i++) {
+      float mid = 0.5 * (lo + hi);
+      if (mapGlass(pos + dir * mid) > 0.0) hi = mid; else lo = mid;
     }
+    tIn = 0.5 * (lo + hi);
+    pathLen += tIn;
+    pos = pos + dir * tIn;
+    vec3 nOut = calcNormal(pos);
+    float cosI = clamp(dot(dir, nOut), 0.0, 1.0);
+    float refl = fresnelDielectric(cosI, ior, 1.0);
+    vec3 absorb = exp(-pathLen * vec3(0.038, 0.020, 0.066));
+    if (refl < 0.999) {
+      vec3 refrOut = refract(dir, -nOut, ior);
+      if (length(refrOut) > 0.001) {
+        accum += projectToWall(pos, normalize(refrOut)) * (weight * (1.0 - refl)) * absorb;
+      }
+      weight *= refl; // only the reflected fraction stays inside
+      if (weight < 0.08) break; // negligible remainder: stop for perf
+    } else {
+      weight *= 0.99; // TIR: (nearly) all energy stays, tiny surface loss
+    }
+    dir = normalize(reflect(dir, nOut));
+    pos += dir * 0.012;
   }
-  // Intersect ray with back-plane at z = WALL_Z
-  float tPlane = (WALL_Z - pos.z) / min(dir.z, -0.08);
-  vec2 wallUV = pos.xy + dir.xy * max(tPlane, 0.0);
-  return mandala(wallUV * 0.72 + vec2(0.0, T * 0.01));
+  // Energy still trapped after the bounce budget eventually leaks out
+  // of a real stone; return a faint share instead of a black facet.
+  if (weight > 0.08) accum += projectToWall(pos, dir) * weight * 0.22;
+  return accum;
 }
 
 // Spectral sensitivity weights (t = 0 violet -> t = 1 red)
@@ -261,15 +352,42 @@ vec3 spectralWeight(float t) {
   return vec3(r, g, b);
 }
 
+// Iterative caustic filaments (warped sine web), sharpened by a power
+// curve. Iteration count follows the quality tier.
+float causticPattern(vec2 p, float time) {
+  vec2 i = p;
+  float cAcc = 1.0;
+  float inten = 0.005;
+  int iters = QUALITY > 1.5 ? 4 : (QUALITY > 0.5 ? 3 : 2);
+  for (int n = 0; n < 4; n++) {
+    if (n >= iters) break;
+    float t = time * (1.0 - (3.5 / float(n + 1)));
+    i = p + vec2(cos(t - i.x) + sin(t + i.y), sin(t - i.y) + cos(t + i.x));
+    cAcc += 1.0 / length(vec2(p.x / (sin(i.x + t) / inten), p.y / (cos(i.y + t) / inten)));
+  }
+  cAcc /= float(iters);
+  cAcc = 1.17 - pow(cAcc, 1.4);
+  return pow(abs(cAcc), 7.0);
+}
+
+// ACES fitted filmic tone curve (Narkowicz): soft highlight shoulder,
+// deeper toe, no hard clipping of speculars or caustics.
+vec3 acesFilmic(vec3 x) {
+  return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+}
+
 void main() {
   vec2 uv = (gl_FragCoord.xy * 2.0 - R) / min(R.x, R.y);
   vec3 ro = vec3(0.0, 0.0, 2.35);
   vec3 rd = normalize(vec3(uv, -1.75));
-  // Primary ray-march to glass surface
+  // Primary ray-march to glass surface; track closest approach for the
+  // bloom halo outside the silhouette.
   float t = 0.0;
+  float minD = 10.0;
   bool hit = false;
   for (int i = 0; i < 64; i++) {
     float d = mapGlass(ro + rd * t);
+    minD = min(minD, d);
     if (d < 0.0015) { hit = true; break; }
     t += d;
     if (t > 4.5) break;
@@ -277,94 +395,242 @@ void main() {
   // Background mandala plane with traced shadow + spectral caustic
   float tBg = (WALL_Z - ro.z) / rd.z;
   vec2 bgUV = ro.xy + rd.xy * tBg;
-  vec3 col = mandala(bgUV * 0.72 + vec2(0.0, T * 0.01));
-  // Traced shadow & caustic on the mandala plane
+  vec3 col = wallColor(bgUV * 0.72 + vec2(0.0, T * 0.01));
+  // Traced shadow on the mandala plane (soft penumbra from SDF distance)
   vec3 lightDir = normalize(vec3(-0.45, 0.65, 1.0));
   vec3 shadowOrigin = vec3(bgUV, WALL_Z + 0.02);
   float minShadowDist = 10.0;
   float st = 0.2;
+  int shadowSteps = QUALITY > 1.5 ? 24 : (QUALITY > 0.5 ? 18 : 12);
   for (int i = 0; i < 24; i++) {
+    if (i >= shadowSteps) break;
     float sd = mapGlass(shadowOrigin + lightDir * st);
     minShadowDist = min(minShadowDist, sd);
     if (sd < 0.005) break;
     st += max(abs(sd), 0.04);
   }
   float shadow = smoothstep(-0.02, 0.28, minShadowDist);
-  col *= mix(0.42, 1.0, shadow);
-  // Focused caustic core inside shadow envelope
+  col *= mix(mix(0.42, 0.62, THEME), 1.0, shadow);
+  // Spectral caustic projected on the wall: filament pattern focused
+  // inside the shadow envelope, channels split along the light direction
+  // by an amount set by the material's real dispersion (n-1)/Abbe.
   vec2 center = vec2(R.x > R.y ? 0.42 : 0.0, R.x > R.y ? 0.0 : 0.24) + PULL * 0.55;
   vec2 causticOffset = center - lightDir.xy * 0.55;
   float cDist = length(bgUV - causticOffset);
-  float causticStrength = smoothstep(0.55, 0.05, cDist) * (1.0 - shadow * 0.65);
-  vec3 causticTint = vec3(
-    smoothstep(0.45, 0.15, length(bgUV - causticOffset + vec2(0.03, -0.02))),
-    smoothstep(0.42, 0.12, cDist),
-    smoothstep(0.45, 0.15, length(bgUV - causticOffset - vec2(0.03, -0.02)))
-  );
-  col += causticTint * causticStrength * 0.42 * (IOR - 1.15);
+  float causticMask = smoothstep(0.62, 0.05, cDist) * (1.0 - shadow * 0.55);
+  if (causticMask > 0.003) {
+    float dispAmt = clamp((IOR - 1.0) / max(ABBE, 10.0) * 22.0, 0.10, 1.20);
+    vec2 splitDir = normalize(lightDir.xy) * dispAmt * 0.045;
+    vec2 cp = (bgUV - causticOffset) * 3.4;
+    float cTime = T * 0.45;
+    vec3 causticRGB = vec3(
+      causticPattern(cp + splitDir * 3.4, cTime),
+      causticPattern(cp, cTime),
+      causticPattern(cp - splitDir * 3.4, cTime)
+    );
+    float focusCore = smoothstep(0.45, 0.05, cDist);
+    float bassBoost = 1.0 + AUDIO_ON * AUDIO.x * 1.3;
+    col += min(causticRGB, vec3(1.1)) * causticMask * (0.20 + 0.38 * focusCore) * (0.35 + IOR - 1.15) * bassBoost;
+  }
   if (hit) {
     vec3 hitPos = ro + rd * t;
     vec3 n = calcNormal(hitPos);
-    // Schlick Fresnel reflection
-    float f0 = pow((IOR - 1.0) / (IOR + 1.0), 2.0);
-    float fresnel = f0 + (1.0 - f0) * pow(1.0 - max(dot(-rd, n), 0.0), 4.5);
-    // 7-wavelength Cauchy dispersion loop (violet i=0 -> red i=6)
+    float cosView = max(dot(-rd, n), 0.0);
+    // Schlick Fresnel at entry, per-material (mid-spectrum index)
+    float fresnel = fresnelSchlick(IOR, cosView);
+    // Wavelength samples follow the quality tier: 9 / 7 / 5 across
+    // 400-700nm, each with its own Cauchy index and internal tracing.
+    int samples = QUALITY > 1.5 ? 9 : (QUALITY > 0.5 ? 7 : 5);
     vec3 refrAccum = vec3(0.0);
     vec3 weightSum = vec3(0.0);
-    for (int i = 0; i < 7; i++) {
-      float t01 = float(i) / 6.0;
+    for (int i = 0; i < 9; i++) {
+      if (i >= samples) break;
+      float t01 = float(i) / float(samples - 1);
       float wlIOR = cauchyIOR(IOR, ABBE, t01);
       vec3 sampleCol = traceWavelength(ro, rd, hitPos, n, wlIOR);
       vec3 w = spectralWeight(t01);
       refrAccum += sampleCol * w;
       weightSum += w;
     }
-    vec3 refracted = (refrAccum / max(weightSum, vec3(0.001))) * 1.18;
+    vec3 refracted = (refrAccum / max(weightSum, vec3(0.001))) * (1.18 + max(IOR - 1.5, 0.0) * 0.38);
+    // Depth-of-field-ish edge: at grazing angles the wall behind the
+    // rim falls out of focus, so blend the refracted colour toward a
+    // blurred multi-tap sample of the wall.
+    float edge = pow(1.0 - cosView, 3.0);
+    if (edge > 0.02 && QUALITY > 0.5) {
+      vec2 blurOff = vec2(0.035, 0.035) * edge;
+      vec3 blurred = wallColor((bgUV + blurOff) * 0.72 + vec2(0.0, T * 0.01))
+                   + wallColor((bgUV - blurOff) * 0.72 + vec2(0.0, T * 0.01))
+                   + wallColor((bgUV + vec2(blurOff.x, -blurOff.y)) * 0.72 + vec2(0.0, T * 0.01))
+                   + wallColor((bgUV + vec2(-blurOff.x, blurOff.y)) * 0.72 + vec2(0.0, T * 0.01));
+      refracted = mix(refracted, blurred * 0.25, edge * 0.45);
+    }
     // Specular studio highlight + subtle environment rim reflection
     vec3 reflDir = reflect(rd, n);
     float spec = pow(max(dot(reflDir, lightDir), 0.0), 64.0);
     float rimSpec = pow(max(dot(reflDir, normalize(vec3(0.6, -0.5, 0.6))), 0.0), 16.0);
-    vec3 envRefl = mix(vec3(0.18, 0.12, 0.32), vec3(0.95, 0.88, 1.0), spec) + vec3(0.9, 0.5, 0.8) * rimSpec * 0.45;
-    col = mix(refracted, envRefl, clamp(fresnel * 0.85, 0.04, 0.92));
-    col += vec3(1.0, 0.97, 1.0) * spec * (0.4 + 0.35 * (IOR - 1.3));
+    vec3 envDark = mix(vec3(0.30, 0.22, 0.48), vec3(0.72, 0.70, 0.84), spec) + vec3(0.9, 0.5, 0.8) * rimSpec * 0.32;
+    vec3 envLight = mix(vec3(0.82, 0.80, 0.92), vec3(1.0, 0.99, 1.0), spec) + vec3(0.95, 0.75, 0.9) * rimSpec * 0.35;
+    vec3 envRefl = mix(envDark, envLight, THEME);
+    col = mix(refracted, envRefl, clamp(fresnel * 0.85, 0.04, 0.80));
+    col += vec3(1.0, 0.97, 1.0) * spec * (0.32 + 0.28 * (IOR - 1.3)) * (1.0 - fresnel * 0.55);
+    // In-shader bloom approximation, part 1: soft-knee highlight lift
+    // plus a wide specular glow skirt around the hot spot.
+    float specGlow = pow(max(dot(reflDir, lightDir), 0.0), 7.0);
+    col += vec3(1.0, 0.92, 1.0) * specGlow * 0.06 * (1.0 + AUDIO_ON * AUDIO.z * 0.8);
+  } else {
+    // In-shader bloom approximation, part 2: spectral halo just outside
+    // the silhouette, from the ray's closest approach to the glass.
+    float halo = exp(-minD * 16.0);
+    vec3 haloTint = mix(vec3(0.55, 0.30, 0.85), vec3(0.95, 0.55, 0.80), clamp(uv.x * 0.5 + 0.5, 0.0, 1.0));
+    col += haloTint * halo * 0.16 * (0.5 + clamp((IOR - 1.0) / max(ABBE, 10.0) * 18.0, 0.0, 1.0))
+         * (1.0 + AUDIO_ON * AUDIO.z * 0.9);
   }
-  // Subtle film grain & tone curve
+  // Soft-knee bloom lift on anything already bright (caustics, fire).
+  float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+  col += col * smoothstep(0.65, 1.35, luma) * 0.28;
+  // Filmic tone mapping (ACES) with exposure chosen to hold the
+  // mandala's mid-tones where they were, then a gentle display gamma.
+  col = acesFilmic(col * 0.78);
+  col = pow(max(col, vec3(0.0)), vec3(0.90));
+  // Subtle film grain
   col += (hash(gl_FragCoord.xy) - 0.5) * 0.02;
-  fragColor = vec4(pow(max(col, vec3(0.0)), vec3(0.92)), 1.0);
+  fragColor = vec4(col, 1.0);
 }`;
+
+// --- Theme (prefers-color-scheme + manual toggle) ---
+const themeBtn = document.getElementById('themeBtn');
+const motionBtn = document.getElementById('motionBtn');
+const micBtn = document.getElementById('micBtn');
+const telemetry = document.getElementById('telemetry');
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+};
+let themeLight = store.get('dispersion-theme')
+  ? store.get('dispersion-theme') === 'light'
+  : matchMedia('(prefers-color-scheme: light)').matches;
+let dirty = true; // still-mode redraw flag
+function applyTheme() {
+  document.body.dataset.theme = themeLight ? 'light' : 'dark';
+  themeBtn.setAttribute('aria-pressed', String(themeLight));
+  themeBtn.textContent = themeLight ? 'Dark mode' : 'Light mode';
+  dirty = true;
+}
+themeBtn.addEventListener('click', () => {
+  themeLight = !themeLight;
+  store.set('dispersion-theme', themeLight ? 'light' : 'dark');
+  applyTheme();
+});
+matchMedia('(prefers-color-scheme: light)').addEventListener('change', e => {
+  if (!store.get('dispersion-theme')) { themeLight = e.matches; applyTheme(); }
+});
+applyTheme();
+
+// --- Reduced motion (prefers-reduced-motion + manual toggle) ---
+let stillMotion = store.get('dispersion-motion')
+  ? store.get('dispersion-motion') === 'still'
+  : matchMedia('(prefers-reduced-motion: reduce)').matches;
+let frozenT = 2.35; // a settled pose for the still frame
+function applyMotion() {
+  motionBtn.setAttribute('aria-pressed', String(stillMotion));
+  motionBtn.textContent = stillMotion ? 'Full motion' : 'Still motion';
+  dirty = true;
+}
+motionBtn.addEventListener('click', () => {
+  stillMotion = !stillMotion;
+  if (stillMotion) frozenT = (performance.now() - start) / 1000;
+  store.set('dispersion-motion', stillMotion ? 'still' : 'full');
+  applyMotion();
+});
+matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', e => {
+  if (!store.get('dispersion-motion')) { stillMotion = e.matches; applyMotion(); }
+});
+applyMotion();
+
+// --- WebGL2 fallback: static mandala (same formula, fixed time) ---
+function showFallback() {
+  document.getElementById('fallback').style.display = 'block';
+  c.style.display = 'none';
+  micBtn.disabled = true; micBtn.style.display = 'none';
+  telemetry.textContent = 'WebGL2 unavailable · static mandala';
+  const fc = document.getElementById('fallbackCanvas');
+  const ctx = fc.getContext('2d');
+  const W = fc.width, H = fc.height, img = ctx.createImageData(W, H);
+  const T = 2.35, mix = (a, b, t) => a + (b - a) * t;
+  const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const px = (x / W * 2 - 1) * 1.35, py = (1 - y / H * 2) * 1.35;
+    const r = Math.hypot(px, py), a = Math.atan2(py, px);
+    const petals = 0.5 + 0.5 * Math.cos(a * 12 + Math.sin(r * 7 - T * 0.35) * 1.4);
+    const rings = 0.5 + 0.5 * Math.cos(r * 34 - T * 0.7 + petals * 3);
+    const lace = sstep(0.75, 0.98, petals) * sstep(0.4, 0.9, rings);
+    let col = [0.05, 0.02, 0.12].map((d, i) => mix(d, [0.02, 0.45, 0.48][i], sstep(1.2, 0.1, r)));
+    col = col.map((d, i) => mix(d, [0.90, 0.25, 0.62][i], lace * 0.75));
+    col = col.map((d, i) => mix(d, [0.95, 0.62, 0.18][i], Math.pow(rings, 6) * 0.55 * sstep(1.0, 0.2, r)));
+    const glow = Math.pow(Math.max(0, 1 - r * 1.7), 3) * 0.35;
+    col = col.map((d, i) => d + [0.9, 0.75, 1.0][i] * glow);
+    const o = (y * W + x) * 4;
+    img.data[o] = Math.min(255, col[0] * 255); img.data[o + 1] = Math.min(255, col[1] * 255);
+    img.data[o + 2] = Math.min(255, col[2] * 255); img.data[o + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+// --- GL program (failure at any stage falls back gracefully) ---
+let U = null;
 function sh(t, s) {
   const x = gl.createShader(t);
   gl.shaderSource(x, s);
   gl.compileShader(x);
-  if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(x));
+  if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) { console.error(gl.getShaderInfoLog(x)); return null; }
   return x;
 }
-const pr = gl.createProgram();
-gl.attachShader(pr, sh(gl.VERTEX_SHADER, vs));
-gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs));
-gl.linkProgram(pr);
-gl.useProgram(pr);
-const buf = gl.createBuffer();
-gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-const loc = gl.getAttribLocation(pr, 'p');
-gl.enableVertexAttribArray(loc);
-gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-const U = n => gl.getUniformLocation(pr, n);
-// --- Step 3: Adaptive DPR ---
-// Start at min(devicePixelRatio, 2), capped at 2.2Mpx. If frames stay
-// >20ms for 30 consecutive frames, step resolution down (floor 0.75x CSS).
-// If frames stay <12ms for 240 frames and we're below the start level,
-// step back up. 90-frame cooldown after any change prevents oscillation.
+if (gl) {
+  const vsObj = sh(gl.VERTEX_SHADER, vs), fsObj = sh(gl.FRAGMENT_SHADER, fs);
+  const pr = (vsObj && fsObj) ? gl.createProgram() : null;
+  if (pr) {
+    gl.attachShader(pr, vsObj);
+    gl.attachShader(pr, fsObj);
+    gl.linkProgram(pr);
+    if (gl.getProgramParameter(pr, gl.LINK_STATUS)) {
+      gl.useProgram(pr);
+      const buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+      const loc = gl.getAttribLocation(pr, 'p');
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+      U = {};
+      for (const n of ['R','T','IOR','ABBE','SHAPE','PULL','PULL_ACTIVE','QUALITY','THEME','AUDIO','AUDIO_ON'])
+        U[n] = gl.getUniformLocation(pr, n);
+    } else { console.error(gl.getProgramInfoLog(pr)); }
+  }
+}
+const hasGL = !!U;
+if (!hasGL) showFallback();
+c.addEventListener('webglcontextlost', e => { e.preventDefault(); showFallback(); });
+
+// --- Adaptive DPR + quality tiers ---
+// DPR: start at min(devicePixelRatio, 2), capped at 2.2Mpx. Frames
+// >20ms for 30 consecutive frames step down (floor 0.75x CSS); frames
+// <12ms for 240 frames step back up. Quality tier (wavelength samples
+// 9/7/5, internal bounces, shadow/caustic detail) drops once resolution
+// alone is no longer enough, and recovers only at full DPR, so the two
+// ladders never fight. Cooldowns prevent oscillation.
 const DPR_FLOOR = 0.75, PIXEL_CAP = 2.2e6;
 let dprCeil = Math.min(devicePixelRatio || 1, 2);
 let dpr = dprCeil, slowFrames = 0, fastFrames = 0, dprCooldown = 0, frameMsEMA = 16;
+const coarse = matchMedia('(pointer: coarse)').matches;
+let quality = (coarse || innerWidth < 820 || (navigator.hardwareConcurrency || 8) <= 4) ? 1 : 2;
+const QUALITY_NAMES = ['low 5λ', 'med 7λ', 'high 9λ'];
 function applySize() {
   let scale = Math.min(dpr, Math.sqrt(PIXEL_CAP / Math.max(innerWidth * innerHeight, 1)));
   scale = Math.max(Math.min(scale, dprCeil), Math.min(DPR_FLOOR, dprCeil));
   c.width = Math.max(1, Math.round(innerWidth * scale));
   c.height = Math.max(1, Math.round(innerHeight * scale));
-  gl.viewport(0, 0, c.width, c.height);
+  if (hasGL) gl.viewport(0, 0, c.width, c.height);
+  dirty = true;
   return scale;
 }
 let renderScale = 1;
@@ -375,35 +641,69 @@ function resize() {
 }
 addEventListener('resize', resize);
 resize();
-function adaptDPR(frameMs) {
+function adaptPerf(frameMs) {
   frameMsEMA += (frameMs - frameMsEMA) * 0.05;
   if (dprCooldown > 0) { dprCooldown--; slowFrames = fastFrames = 0; return; }
   if (frameMs > 20) { slowFrames++; fastFrames = 0; }
   else if (frameMs < 12) { fastFrames++; slowFrames = 0; }
   else { slowFrames = fastFrames = 0; }
-  if (slowFrames >= 30 && dpr > DPR_FLOOR) {
-    dpr = Math.max(DPR_FLOOR, dpr * 0.8);
-    renderScale = applySize();
-    slowFrames = 0; dprCooldown = 90;
-  } else if (fastFrames >= 240 && dpr < dprCeil) {
-    dpr = Math.min(dprCeil, dpr * 1.18);
-    renderScale = applySize();
-    fastFrames = 0; dprCooldown = 90;
+  if (slowFrames >= 30) {
+    if (quality > 0 && dpr <= dprCeil * 0.85) { quality--; dprCooldown = 120; }
+    else if (dpr > DPR_FLOOR) { dpr = Math.max(DPR_FLOOR, dpr * 0.8); renderScale = applySize(); dprCooldown = 90; }
+    else if (quality > 0) { quality--; dprCooldown = 120; }
+    slowFrames = 0;
+  } else if (fastFrames >= 240) {
+    if (dpr < dprCeil) { dpr = Math.min(dprCeil, dpr * 1.18); renderScale = applySize(); dprCooldown = 90; }
+    else if (quality < 2) { quality++; dprCooldown = 180; }
+    fastFrames = 0;
   }
 }
+
 // --- Continuous Scroll-Coupled Interpolation ---
 const allSections = [...document.querySelectorAll('section')];
 const iorSlider = document.getElementById('ior'), abbeSlider = document.getElementById('abbe');
 let customValues = { ior: 1.62, abbe: 30.0 };
+
+// Real materials for the closest-match lookup (typical published n_d /
+// Abbe V_d; natural materials vary, so treat as approximate).
+const MATERIALS = [
+  { name: 'Fluorite (CaF₂)', ior: 1.434, abbe: 95.1 },
+  { name: 'Water', ior: 1.333, abbe: 55.7 },
+  { name: 'Fused silica', ior: 1.458, abbe: 67.8 },
+  { name: 'Acrylic (PMMA)', ior: 1.491, abbe: 57.2 },
+  { name: 'CR-39 lens resin', ior: 1.498, abbe: 57.8 },
+  { name: 'Crown glass (N-BK7)', ior: 1.517, abbe: 64.2 },
+  { name: 'Soda-lime glass', ior: 1.519, abbe: 58.6 },
+  { name: 'Quartz (rock crystal)', ior: 1.544, abbe: 69.9 },
+  { name: 'Polycarbonate', ior: 1.586, abbe: 29.9 },
+  { name: 'Dense flint (N-SF10)', ior: 1.728, abbe: 28.4 },
+  { name: 'Sapphire', ior: 1.768, abbe: 72.2 },
+  { name: 'Dense flint (N-SF11)', ior: 1.785, abbe: 25.7 },
+  { name: 'Diamond', ior: 2.417, abbe: 55.0 }
+];
+function closestMaterial(ior, abbe) {
+  return MATERIALS
+    .map(m => ({ ...m, dist: Math.hypot((ior - m.ior) / 0.12, (abbe - m.abbe) / 14) }))
+    .sort((a, b) => a.dist - b.dist);
+}
 
 function updateCustomReadout() {
   customValues.ior = +iorSlider.value;
   customValues.abbe = +abbeSlider.value;
   iorVal.textContent = customValues.ior.toFixed(3);
   abbeVal.textContent = customValues.abbe.toFixed(1);
-  const crit = Math.asin(1 / customValues.ior) * 180 / Math.PI;
-  const spread = (customValues.ior - 1) / customValues.abbe;
-  derived.textContent = `Light trapped beyond ${crit.toFixed(1)}° · Spread nF−nC ${spread.toFixed(4)}`;
+  const n = customValues.ior, v = customValues.abbe;
+  const crit = Math.asin(1 / n) * 180 / Math.PI;
+  const spreadFC = (n - 1) / v;                    // nF − nC (486–656nm)
+  const spreadFull = spreadFC * 2.204;             // Cauchy Δn, 400–700nm
+  const refl = Math.pow((n - 1) / (n + 1), 2) * 100; // normal-incidence Fresnel
+  derived.textContent =
+    `Critical angle ${crit.toFixed(1)}° (light trapped beyond it) · Δn nF−nC ${spreadFC.toFixed(4)} · Δn 400–700nm ${spreadFull.toFixed(4)} · surface reflection ${refl.toFixed(1)}%`;
+  const [best, next] = closestMaterial(n, v);
+  const dn = n - best.ior, dv = v - best.abbe;
+  closest.textContent =
+    `Closest real material: ${best.name} (index ${best.ior.toFixed(3)} · Abbe ${best.abbe.toFixed(1)}) — yours is Δn ${dn >= 0 ? '+' : ''}${dn.toFixed(3)}, ΔAbbe ${dv >= 0 ? '+' : ''}${dv.toFixed(1)}. Next nearest: ${next.name}.`;
+  dirty = true;
 }
 iorSlider.oninput = abbeSlider.oninput = updateCustomReadout;
 updateCustomReadout();
@@ -440,6 +740,7 @@ function sampleScrollProgress() {
     }
   }
 }
+addEventListener('scroll', () => { dirty = true; }, { passive: true });
 
 // --- Spring-Damped Liquid Pointer Physics ---
 let pull = { x: 0, y: 0 };
@@ -454,46 +755,137 @@ function updatePointerTarget(e) {
   const ny = Math.max(-0.35, Math.min(0.35, -(t.clientY / innerHeight - 0.5) * 0.75));
   pullT.x = nx;
   pullT.y = ny;
+  dirty = true;
 }
 c.addEventListener('pointerdown', e => { drag = true; c.setPointerCapture(e.pointerId); updatePointerTarget(e); });
 c.addEventListener('pointermove', e => { if (drag || e.pointerType === 'mouse') updatePointerTarget(e); });
-const release = () => { drag = false; pullT = { x: 0, y: 0 }; };
+const release = () => { drag = false; pullT = { x: 0, y: 0 }; dirty = true; };
 addEventListener('pointerup', release);
 addEventListener('pointercancel', release);
 
+// --- Optional microphone: bass swells the caustic, treble widens the
+// rainbow. Analysis is local (AnalyserNode); nothing is recorded/sent.
+let audioCtx = null, analyser = null, micStream = null;
+let audioSmooth = { bass: 0, treble: 0, level: 0 };
+async function toggleMic() {
+  if (micStream) {
+    micStream.getTracks().forEach(tr => tr.stop());
+    micStream = null; analyser = null;
+    if (audioCtx) { audioCtx.close(); audioCtx = null; }
+    audioSmooth = { bass: 0, treble: 0, level: 0 };
+    micBtn.setAttribute('aria-pressed', 'false');
+    micBtn.textContent = 'Mic: light reacts to sound';
+    dirty = true;
+    return;
+  }
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 2048;
+    analyser.smoothingTimeConstant = 0.55;
+    audioCtx.createMediaStreamSource(micStream).connect(analyser);
+    micBtn.setAttribute('aria-pressed', 'true');
+    micBtn.textContent = 'Mic on — tap to stop';
+  } catch (e) {
+    micStream = null;
+    micBtn.setAttribute('aria-pressed', 'false');
+    micBtn.textContent = 'Mic unavailable — tap to retry';
+  }
+  dirty = true;
+}
+micBtn.addEventListener('click', toggleMic);
+const freqData = new Uint8Array(1024);
+function sampleAudio() {
+  if (!analyser) return;
+  analyser.getByteFrequencyData(freqData);
+  const binHz = audioCtx.sampleRate / analyser.fftSize;
+  const band = (lo, hi) => {
+    let sum = 0, n = 0;
+    for (let i = Math.max(1, Math.floor(lo / binHz)); i <= Math.min(freqData.length - 1, Math.ceil(hi / binHz)); i++) { sum += freqData[i]; n++; }
+    return n ? sum / n / 255 : 0;
+  };
+  const bass = Math.min(1, band(20, 160) * 1.6);
+  const treble = Math.min(1, band(4000, 12000) * 2.2);
+  const level = Math.min(1, band(20, 12000) * 1.8);
+  const k = 0.18;
+  audioSmooth.bass += (bass - audioSmooth.bass) * k;
+  audioSmooth.treble += (treble - audioSmooth.treble) * k;
+  audioSmooth.level += (level - audioSmooth.level) * k;
+}
+
+// --- Live telemetry footer ---
+let lastTelemetry = 0;
+function updateTelemetry(now) {
+  if (!hasGL || now - lastTelemetry < 500) return;
+  lastTelemetry = now;
+  const fps = frameMsEMA > 0 ? Math.round(1000 / frameMsEMA) : 0;
+  telemetry.textContent = stillMotion
+    ? `still · ${c.width}×${c.height} @${renderScale.toFixed(2)}x · ${QUALITY_NAMES[quality]} · n ${cur.ior.toFixed(3)}/${cur.abbe.toFixed(0)}`
+    : `${fps}fps · ${frameMsEMA.toFixed(1)}ms · ${c.width}×${c.height} @${renderScale.toFixed(2)}x · ${QUALITY_NAMES[quality]} · n ${cur.ior.toFixed(3)}/${cur.abbe.toFixed(0)}${micStream ? ' · mic' : ''}`;
+}
+
 // QA hook (read-only state for automated checks; no visual effect)
-window.__dispersionState = () => ({ target: {...target}, cur: {...cur}, pull: {...pull}, pullVel: {...pullVel}, pullT: {...pullT}, pullActive, drag, dpr, dprCeil, renderScale, canvas: [c.width, c.height], frameMsEMA });
+window.__dispersionState = () => ({ target: {...target}, cur: {...cur}, pull: {...pull}, pullVel: {...pullVel}, pullT: {...pullT}, pullActive, drag, dpr, dprCeil, renderScale, canvas: [c.width, c.height], frameMsEMA, quality, samples: [5,7,9][quality], themeLight, stillMotion, micOn: !!micStream, audio: {...audioSmooth}, hasGL });
+window.__dispersionQA = {
+  setQuality(q) { quality = Math.max(0, Math.min(2, q | 0)); dirty = true; },
+  setTheme(light) { themeLight = !!light; applyTheme(); },
+  setStill(still) { stillMotion = !!still; applyMotion(); }
+};
 
 let start = performance.now();
 let lastTime = start;
-(function frame(now) {
+let lastDrawnTarget = null;
+if (hasGL) (function frame(now) {
   requestAnimationFrame(frame);
   if (document.hidden) { lastTime = now; return; }
   const rawMs = now - lastTime;
   const dt = Math.min(rawMs / 1000, 0.05); // clamp tab-switch
   lastTime = now;
-  if (rawMs > 0 && rawMs < 250) adaptDPR(rawMs); // ignore tab-switch gaps
   sampleScrollProgress();
-  const matAlpha = 1.0 - Math.exp(-dt / 0.22); // tau 0.22s, frame-rate independent
-  cur.ior += (target.ior - cur.ior) * matAlpha;
-  cur.abbe += (target.abbe - cur.abbe) * matAlpha;
-  cur.shape += (target.shape - cur.shape) * matAlpha;
-  const kSpring = 110.0, cDamp = 18.5; // zeta ~0.88
-  const ax = kSpring * (pullT.x - pull.x) - cDamp * pullVel.x;
-  const ay = kSpring * (pullT.y - pull.y) - cDamp * pullVel.y;
-  pullVel.x += ax * dt;
-  pullVel.y += ay * dt;
-  pull.x += pullVel.x * dt;
-  pull.y += pullVel.y * dt;
-  const targetActive = (drag || Math.hypot(pullT.x, pullT.y) > 0.005) ? 1.0 : 0.0;
-  pullActive += (targetActive - pullActive) * (1.0 - Math.exp(-dt / 0.16));
-  gl.uniform2f(U('R'), c.width, c.height);
-  gl.uniform1f(U('T'), (now - start) / 1000);
-  gl.uniform1f(U('IOR'), cur.ior);
-  gl.uniform1f(U('ABBE'), cur.abbe);
-  gl.uniform1f(U('SHAPE'), cur.shape);
-  gl.uniform2f(U('PULL'), pull.x, pull.y);
-  gl.uniform1f(U('PULL_ACTIVE'), pullActive);
+  if (stillMotion) {
+    // Still frame: no time advance, no spring overshoot, material snaps
+    // to the scroll position; redraw only when something changed.
+    cur = { ...target };
+    pull = { ...pullT };
+    pullVel = { x: 0, y: 0 };
+    pullActive = (drag || Math.hypot(pullT.x, pullT.y) > 0.005) ? 1.0 : 0.0;
+    const targetMoved = !lastDrawnTarget ||
+      Math.abs(target.ior - lastDrawnTarget.ior) > 1e-4 ||
+      Math.abs(target.shape - lastDrawnTarget.shape) > 1e-4;
+    if (!dirty && !targetMoved) { updateTelemetry(now); return; }
+  } else {
+    if (rawMs > 0 && rawMs < 250) adaptPerf(rawMs); // ignore tab-switch gaps
+    const matAlpha = 1.0 - Math.exp(-dt / 0.22); // tau 0.22s, frame-rate independent
+    cur.ior += (target.ior - cur.ior) * matAlpha;
+    cur.abbe += (target.abbe - cur.abbe) * matAlpha;
+    cur.shape += (target.shape - cur.shape) * matAlpha;
+    const kSpring = 110.0, cDamp = 18.5; // zeta ~0.88
+    const ax = kSpring * (pullT.x - pull.x) - cDamp * pullVel.x;
+    const ay = kSpring * (pullT.y - pull.y) - cDamp * pullVel.y;
+    pullVel.x += ax * dt;
+    pullVel.y += ay * dt;
+    pull.x += pullVel.x * dt;
+    pull.y += pullVel.y * dt;
+    const targetActive = (drag || Math.hypot(pullT.x, pullT.y) > 0.005) ? 1.0 : 0.0;
+    pullActive += (targetActive - pullActive) * (1.0 - Math.exp(-dt / 0.16));
+    sampleAudio();
+  }
+  dirty = false;
+  lastDrawnTarget = { ...target };
+  gl.uniform2f(U.R, c.width, c.height);
+  gl.uniform1f(U.T, stillMotion ? frozenT : (now - start) / 1000);
+  gl.uniform1f(U.IOR, cur.ior);
+  gl.uniform1f(U.ABBE, cur.abbe);
+  gl.uniform1f(U.SHAPE, cur.shape);
+  gl.uniform2f(U.PULL, pull.x, pull.y);
+  gl.uniform1f(U.PULL_ACTIVE, pullActive);
+  gl.uniform1f(U.QUALITY, quality);
+  gl.uniform1f(U.THEME, themeLight ? 1.0 : 0.0);
+  const audioLive = (micStream && !stillMotion) ? 1.0 : 0.0;
+  gl.uniform3f(U.AUDIO, audioSmooth.bass, audioSmooth.treble, audioSmooth.level);
+  gl.uniform1f(U.AUDIO_ON, audioLive);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
+  updateTelemetry(now);
 })(performance.now());
 </script></body></html>

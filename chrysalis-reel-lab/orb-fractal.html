@@ -2,61 +2,19 @@
 <title>Chrysalis Orb Fractal — Jennipher Laura</title>
 <style>body{margin:0;background:#05030d;color:#f4eefc;font-family:Georgia,serif;overflow:hidden}#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}.ui{position:fixed;left:16px;right:16px;bottom:16px;z-index:2;background:#0d0a18cc;border:1px solid #ffffff2a;border-radius:18px;padding:12px 16px;backdrop-filter:blur(10px);font:600 13px system-ui}h1{position:fixed;top:18px;left:20px;margin:0;font-weight:400;font-size:clamp(28px,7vw,52px);text-shadow:0 2px 20px #000;z-index:2}label{display:flex;justify-content:space-between;gap:12px;margin:6px 0}input{flex:1;accent-color:#e879c6}</style></head><body>
 <canvas id="gl" aria-label="Glass orb cluster refracting a fractal mandala, chromatic dispersion"></canvas><h1>Chrysalis<br>Orb Fractal</h1>
-<div class="ui"><label>Flow <input id="flow" type="range" min="0" max="2" step="0.01" value="1"></label><label>Hue race <input id="hue" type="range" min="0" max="2" step="0.01" value="1"></label><label>Orb spread <input id="spread" type="range" min="0.4" max="1.6" step="0.01" value="1"></label><div>Drag to steer · pinch to dolly · tap for a ripple · original shader, SDR web (no HDR claim)</div></div>
+<div class="ui"><label>Flow <input id="flow" type="range" min="0" max="2" step="0.01" value="1"></label><label>Hue race <input id="hue" type="range" min="0" max="2" step="0.01" value="1"></label><label>Orb spread <input id="spread" type="range" min="0.4" max="1.6" step="0.01" value="1"></label><div>Drag to steer · original shader, SDR web (no HDR claim)</div></div>
 <script>
-// Orb Fractal — analytic glass spheres: entry+exit refraction, 3-wavelength dispersion,
-// Schlick Fresnel, thin-film coat, GGX spec, inter-orb reflection, Beer-Lambert absorption,
-// backdrop caustics + contact AO, volumetric dust/haze. Jennipher Laura / MelodicBloom
-// Channels separate: audio bass/mid/treble only via window.__lab (controls.js);
-// pointer/touch (pos/velocity/pressure/tap ripple/pinch) is scene-local, never writes __lab.
+// Orb Fractal — analytic glass spheres with true entry+exit refraction,
+// 3-wavelength dispersion, Schlick Fresnel, TIR fallback. Jennipher Laura / MelodicBloom
 const c=document.getElementById('gl'),gl=c.getContext('webgl2');
-const flowEl=document.getElementById('flow'),hueEl=document.getElementById('hue'),spreadEl=document.getElementById('spread');
 const vs=`#version 300 es
 in vec2 p;void main(){gl_Position=vec4(p,0.,1.);}`;
 const fs=`#version 300 es
 precision highp float;out vec4 o;
-uniform vec2 R,P,PVEL;uniform float T,FLOW,HUE,SPREAD,GLOW,SYM,BASS,MID,TREB,TWIST,PRESS,PINCH,TOUCH;
-uniform vec4 RIP0,RIP1; // xy centre (uv), z age s, w strength
+uniform vec2 R,P;uniform float T,FLOW,HUE,SPREAD,GLOW,SYM,BASS,MID,TREB,TWIST;
 vec3 palS(float t){vec3 c=.5+.5*cos(6.2831*(t+vec3(0.,.33,.67)));
  float l=dot(c,vec3(.299,.587,.114));return clamp(mix(vec3(l),c,1.45),0.,1.35);}
 float hash21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-// Physics constants (equations in README.md): crown-glass-like Cauchy dispersion
-// n(lambda) = A + B/lambda^2, lambda in um; Snell n1 sin(theta1) = n2 sin(theta2).
-const float CAUCHY_A=1.5046;const float CAUCHY_B=0.00420; // um^2, BK7-like
-const float N_AIR=1.0003;
-float iorAt(float lambdaUm){return CAUCHY_A+CAUCHY_B/(lambdaUm*lambdaUm);}
-// Full dielectric Fresnel reflectance (unpolarised): F=(Rs+Rp)/2 with
-// Rs=((n1 cosI-n2 cosT)/(n1 cosI+n2 cosT))^2, Rp=((n1 cosT-n2 cosI)/(n1 cosT+n2 cosI))^2,
-// cosT from Snell; total internal reflection when sin^2(thetaT)>=1.
-float fresnelFull(float cosI,float n1,float n2){
- float sin2T=(n1/n2)*(n1/n2)*(1.-cosI*cosI);
- if(sin2T>=1.)return 1.; // TIR
- float cosT=sqrt(1.-sin2T);
- float rs=(n1*cosI-n2*cosT)/(n1*cosI+n2*cosT);
- float rp=(n1*cosT-n2*cosI)/(n1*cosT+n2*cosI);
- return .5*(rs*rs+rp*rp);}
-// Thin-film phase delta=(2*pi/lambda)*2*n_film*d*cos(theta_t)+pi, lambda=650/550/450nm.
-const float N_FILM=1.46;const float FILM_D_UNIT_UM=.18;
-vec3 thinFilm(float cosT,float thick){
- float cosTt=sqrt(max(0.,1.-(1.-cosT*cosT)/(N_FILM*N_FILM))); // Snell into film
- float opd=2.*N_FILM*(thick*FILM_D_UNIT_UM)*cosTt;
- return .5+.5*cos(6.2831*opd/vec3(.65,.55,.45)+3.14159);}
-float ggx(vec3 n,vec3 v,vec3 l,float rough){
- vec3 h=normalize(v+l);float ndh=max(dot(n,h),0.),ndv=max(dot(n,v),.001),ndl=max(dot(n,l),0.);
- float a=rough*rough,a2=a*a;
- float D=a2/(3.14159*pow(ndh*ndh*(a2-1.)+1.,2.));
- float k=rough*.5;float G=(ndv/(ndv*(1.-k)+k))*(ndl/(ndl*(1.-k)+k));
- float F=.0426+.9574*pow(1.-max(dot(h,v),0.),5.);
- return D*G*F/max(4.*ndv*ndl,.001)*ndl;}
-vec3 rippleField(vec2 uv){
- vec3 acc=vec3(0.);
- for(int i=0;i<2;i++){vec4 rp=i==0?RIP0:RIP1;
-  if(rp.w<=.001||rp.z>1.7)continue;
-  vec2 d=uv-rp.xy;float dist=length(d)+1e-4;float radius=rp.z*1.25;
-  float crest=exp(-abs(dist-radius)*13.)*exp(-rp.z*2.1)*rp.w;
-  float wake=exp(-abs(dist-radius*.82)*7.)*exp(-rp.z*2.6)*rp.w*.5;
-  acc.xy+=d/dist*(crest*.05-wake*.018);acc.z+=crest+wake*.6;}
- return acc;}
 vec3 mandala2(vec2 p,float t){float r=length(p),a=atan(p.y,p.x);
  float pet=.5+.5*cos(a*SYM+sin(r*6.-t*.4)*1.6);
  float pet2=.5+.5*cos(a*SYM*2.-r*9.+t*.3);
@@ -73,11 +31,10 @@ vec3 env(vec3 d,float t){
  float z=1./(r+.28)+t*.32*FLOW;
  vec2 g=vec2(fa*3.2,z*.75);float lace=0.;
  for(int i=0;i<5;i++){g=abs(g)-.55;g*=1.34;lace+=exp(-abs(g.x+g.y)*5.5)*.26;}
- vec3 col=palS(z*.07+t*.055*HUE)*lace*1.02;
- col+=mandala2(d.xy*1.7/(.38+r),t)*.38/(1.+r*1.4);
+ vec3 col=palS(z*.07+t*.055*HUE)*lace*1.12;
+ col+=mandala2(d.xy*1.7/(.38+r),t)*.55/(1.+r*1.4);
  col+=palS(a*.16+.62+t*.04*HUE)*pow(max(-d.z,0.),2.)*.30;
- float lum=dot(col,vec3(.299,.587,.114));
- return mix(vec3(lum),col,.80);}
+ return col;}
 // backdrop plane the refracted ray lands on (real parallax through the orb)
 vec3 backPattern(vec2 p,float t){
  vec3 col=mandala2(p*1.25,t)*1.15;
@@ -86,24 +43,11 @@ vec3 backPattern(vec2 p,float t){
  col+=palS(p.x*.22+.45+t*.11*HUE)*exp(-abs(p.y+rib*.8)*16.)*.6;
  return col;}
 vec3 orbPos(int i,float t){float fi=float(i);
- // touch velocity spins the cluster locally; audio FLOW stays its own term
- float ang=fi*2.39996+t*.22*FLOW+TWIST*.6+PVEL.x*.35;
- float rad=(.14+.155*sqrt(fi))*SPREAD;
- vec3 pos=vec3(cos(ang)*rad,sin(ang*1.3)*rad*.78+sin(t*.7*FLOW+fi)*.045,sin(ang)*.5);
- // pointer gravity well: nearby orbs lean toward a pressed pointer, drift with velocity
- vec2 pc=vec2(P.x*1.5,P.y*1.5);
- float pf=exp(-dot(pos.xy-pc,pos.xy-pc)*1.6)*TOUCH;
- pos.xy+=(pc-pos.xy)*pf*(.10+PRESS*.22)+PVEL*pf*.06;
- // tap ripple physically pulses orbs as its crest passes them
- for(int j=0;j<2;j++){vec4 rp=j==0?RIP0:RIP1;
-  if(rp.w<=.001||rp.z>1.7)continue;
-  float d=length(pos.xy-rp.xy);
-  float crest=exp(-abs(d-rp.z*1.25)*9.)*exp(-rp.z*2.)*rp.w;
-  pos.z+=crest*.16;pos.xy+=normalize(pos.xy-rp.xy+1e-4)*crest*.05;}
- return pos;}
-float orbRad(int i){return (.175+.06*sin(float(i)*12.9)*.5+.032)*(1.+BASS*.07+PRESS*TOUCH*.05);}
-// Snell refraction through one sphere: GLSL refract(I,N,eta), eta=n_incident/n_transmitted.
-// Entry eta=N_AIR/n, chord inside, exit eta=n/N_AIR (TIR -> reflect when refract returns 0).
+ float ang=fi*2.39996+t*.22*FLOW+TWIST*.6;
+ float rad=(.22+.27*sqrt(fi))*SPREAD;
+ return vec3(cos(ang)*rad,sin(ang*1.3)*rad*.92+sin(t*.7*FLOW+fi)*.045,sin(ang)*.55);}
+float orbRad(int i){return (.20+.07*sin(float(i)*12.9)*.5+.035)*(1.+BASS*.07);}
+// refract through one sphere: entry + chord + exit (TIR -> reflect)
 vec3 refractThrough(vec3 ro,vec3 rd,vec3 ctr,float rad,float ior,
                     out vec3 exitPos,out vec3 exitN,out float chord){
  vec3 oc=ro-ctr;float b=dot(oc,rd);float cc=dot(oc,oc)-rad*rad;
@@ -121,37 +65,20 @@ vec3 sampleThrough(vec3 exitPos,vec3 rdOut,float t){
    return mix(backPattern(hp.xy,t),env(rdOut,t),.35);}
  return env(rdOut,t);}
 vec3 aces(vec3 x){return clamp(x*(2.51*x+.03)/(x*(2.43*x+.59)+.14),0.,1.);}
-void main(){vec2 uv0=(gl_FragCoord.xy*2.-R)/min(R.x,R.y);
+void main(){vec2 uv=(gl_FragCoord.xy*2.-R)/min(R.x,R.y);
  float t=T;
- vec3 rip=rippleField(uv0);vec2 uv=uv0+rip.xy; // tap ripple refracts the view
- // pinch dollies the camera (touch); drag steers; velocity adds parallax sway
- vec3 ro=vec3(P.x*.55+PVEL.x*.06,P.y*.55+PVEL.y*.06,2.42/PINCH);
- vec3 rd=normalize(vec3(uv,-1.9));
- vec3 col=env(rd,t)*.86;
- // backdrop point for caustics (behind the cluster, -z)
+ vec3 ro=vec3(P.x*.55,P.y*.55,2.65);
+ vec3 rd=normalize(vec3(uv,1.9));
+ vec3 col=env(rd,t)*.92;
+ // backdrop point for caustics
  vec3 bp=ro+rd*((-1.6-ro.z)/rd.z);
- // chromatic caustic rings + soft contact AO each orb throws on the backdrop
- float aoBack=1.;
+ // chromatic caustic rings each orb throws on the backdrop
  for(int i=0;i<20;i++){vec3 ctr=orbPos(i,t);float rad=orbRad(i);
    vec2 cc2=ctr.xy+vec2(.34,-.42)*(ctr.z+1.6)*.42;
    float d=length(bp.xy-cc2);
    vec3 ring=vec3(exp(-abs(d-rad*1.02)*26.),exp(-abs(d-rad*1.14)*26.),exp(-abs(d-rad*1.27)*26.));
    col+=ring*palS(float(i)*.13+t*.06*HUE)*(.35+BASS*.8)*GLOW;
-   col+=palS(float(i)*.13+.5)*exp(-d*d*22.)*.10;
-   // penumbra shadow opposite the key light, softness grows with orb height
-   vec2 sc=ctr.xy+vec2(.30,-.38)*(ctr.z+1.6)*.5;
-   float sd=length(bp.xy-sc);
-   aoBack*=1.-.38*exp(-sd*sd/(rad*rad*3.2));}
- col*=aoBack;
- // volumetric haze + dust motes between camera and cluster, forward-scatter glow
- vec3 haze=vec3(0.);
- for(int i=0;i<10;i++){float s=.3+float(i)*.28;vec3 p=ro+rd*s;
-   float dens=exp(-dot(p.xy,p.xy)*.55)*(.5+.5*sin(p.z*4.-t*.6+p.x*3.));
-   haze+=palS(.58+t*.04*HUE)*dens*.016*(1.+TREB*.7);}
- col+=haze*GLOW;
- for(int i=0;i<28;i++){float fi=float(i);float h1=hash21(vec2(fi,11.));
-   vec2 mp=vec2(sin(fi*43.7)*1.25+P.x*.10,mod(fi*.37+t*.045*(.5+h1),2.8)-1.4);
-   col+=vec3(.85,.92,1.)*exp(-length(uv-mp)*(70.+h1*80.))*.30;}
+   col+=palS(float(i)*.13+.5)*exp(-d*d*22.)*.10;}
  // nearest glass sphere
  float bestT=1e5;int bestI=-1;vec3 bestCtr=vec3(0.);float bestRad=0.;
  for(int i=0;i<20;i++){vec3 ctr=orbPos(i,t);float rad=orbRad(i);
@@ -160,21 +87,12 @@ void main(){vec2 uv0=(gl_FragCoord.xy*2.-R)/min(R.x,R.y);
  if(bestI>=0){
    vec3 pos=ro+rd*bestT;vec3 n=normalize(pos-bestCtr);
    float cosT=max(dot(-rd,n),0.);
-   float fres=fresnelFull(cosT,N_AIR,iorAt(.55)); // full Fresnel at 550 nm
-   vec3 rdir=reflect(rd,n);
-   vec3 refl=env(rdir,t)*1.35;
-   // inter-orb reflection: reflected ray tested analytically against the other orbs
-   float rBest=1e5;int rI=-1;
-   for(int i=0;i<20;i++){if(i==bestI)continue;
-     vec3 ctr=orbPos(i,t);float rad=orbRad(i);
-     vec3 oc=pos+n*.002-ctr;float b=dot(oc,rdir);float cc=dot(oc,oc)-rad*rad;float h=b*b-cc;
-     if(h>0.){float tt=-b-sqrt(h);if(tt>0.&&tt<rBest){rBest=tt;rI=i;}}}
-   if(rI>=0)refl=mix(refl,palS(float(rI)*.13+t*.06*HUE)*1.5,exp(-rBest*.9)*.65);
-   // Cauchy dispersion at 650/550/450 nm; artistic exaggeration factor widens the
-   // physical delta-n (~0.011) — treble (audio) and pressure (touch) scale it separately.
-   float dispExagg=6.0*(1.+TREB*1.2+PRESS*TOUCH*.7);
-   float nMid=iorAt(.55);
-   vec3 ior=nMid+(vec3(iorAt(.65),nMid,iorAt(.45))-nMid)*dispExagg;
+   float F0=.0426; // ((1-1.52)/(1+1.52))^2
+   float fres=F0+(1.-F0)*pow(1.-cosT,5.); // Schlick
+   vec3 refl=env(reflect(rd,n),t)*1.35;
+   // dispersion: three wavelengths, IOR spread widened by treble
+   float disp=.05*(1.+TREB*1.6);
+   vec3 ior=vec3(1.52-disp,1.52,1.52+disp);
    vec3 eP,eN;float chord;
    vec3 dR=refractThrough(ro,rd,bestCtr,bestRad,ior.x,eP,eN,chord);
    vec3 sR=sampleThrough(eP,dR,t);
@@ -183,25 +101,19 @@ void main(){vec2 uv0=(gl_FragCoord.xy*2.-R)/min(R.x,R.y);
    vec3 dB=refractThrough(ro,rd,bestCtr,bestRad,ior.z,eP,eN,chord);
    vec3 sB=sampleThrough(eP,dB,t);
    vec3 transmitted=vec3(sR.r,sG.g,sB.b)*1.30;
-   // Beer-Lambert absorption along the chord, per-channel sigma from the orb tint
+   // absorption tint along the chord
    vec3 tint=palS(float(bestI)*.13+t*.06*HUE);
-   vec3 sigma=mix(vec3(.55),vec3(1.5,1.1,.7)*(1.2-tint),.55);
-   transmitted*=exp(-sigma*chord*.62);
-   // caustic internal focus: exit hemisphere toward the key light flares
+   transmitted*=mix(vec3(1.),tint,.38)*exp(-chord*.55);
+   // caustic-ish internal focus: exit hemisphere toward the key light flares
    vec3 ld=normalize(vec3(-.45,.7,.55));
    float focus=pow(max(dot(eN,normalize(vec3(.45,-.65,.5))),0.),5.);
    transmitted+=tint*focus*(.9+BASS*1.6);
-   vec3 film=thinFilm(cosT,.9+chord*2.2+float(bestI)*.17);
-   vec3 glass=mix(transmitted*1.12,refl*film*1.35,clamp(fres*2.3,0.,1.));
-   glass+=vec3(1.,.96,.88)*ggx(n,-rd,ld,.12)*3.0;              // GGX key spec
-   glass+=palS(.85+t*.05*HUE)*ggx(n,-rd,normalize(vec3(.6,-.4,.5)),.34)*1.1;
-   glass+=film*pow(1.-cosT,3.)*1.35;                           // thin-film rim
-   glass+=tint*pow(1.-cosT,6.)*.8;                             // chromatic grazing fringe
-   // depth haze: farther orbs sit back in the volume
-   glass=mix(glass,env(rd,t)*.9,clamp((bestT-2.2)*.10,0.,.35));
+   vec3 glass=mix(transmitted,refl,clamp(fres*1.6,0.,1.));
+   glass+=vec3(1.)*pow(max(dot(reflect(rd,n),ld),0.),140.)*1.6;
+   glass+=palS(.85+t*.05*HUE)*pow(max(dot(reflect(rd,n),normalize(vec3(.6,-.4,.5))),0.),36.)*.55;
+   glass+=tint*pow(1.-cosT,3.)*.85; // rim
    col=glass;
  }
- col+=palS(.55+t*.08*HUE)*rip.z*.8*GLOW; // ripple crest light (touch)
  col*=GLOW*(1.+BASS*.4);
  col=aces(col*1.10);
  float l=dot(col,vec3(.299,.587,.114));col=mix(vec3(l),col,1.20);
@@ -216,58 +128,10 @@ const U=n=>gl.getUniformLocation(pr,n);
 let scale=Math.min(devicePixelRatio||1,1.5);const scaleCap=scale;
 function resize(){c.width=Math.round(innerWidth*scale);c.height=Math.round(innerHeight*scale);gl.viewport(0,0,c.width,c.height)}
 addEventListener('resize',resize);resize();
-const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-// ---- touch channel (scene-local; never writes window.__lab audio fields) ----
-// pos steers, velocity sways/bends, pressure swells, tap spawns a ripple,
-// two-pointer pinch zooms (persists; double-tap resets), wheel = desktop pinch.
-const touch={x:0,y:0,vx:0,vy:0,pressure:0,pinch:1,active:0,pointers:0};
-window.__touch=touch;
-let target={x:0,y:0},pinchTarget=1,pressTarget=0;
-// spring-mass-damper pointer follower: m*x'' = k*(target-x) - c*x'  (semi-implicit Euler,
-// substepped). zeta = c/(2*sqrt(k*m)) ~ 0.79: slight overshoot, settles without ringing.
-const SPRING_M=1,SPRING_K=90,SPRING_C=15;let springVx=0,springVy=0;
-const pointers=new Map();let pinchStart=0,pinchBase=1,lastTap=0,downAt=0,downPos=null;
-const ripples=[{x:0,y:0,t0:-9,w:0},{x:0,y:0,t0:-9,w:0}];let ripIdx=0;
-const toUV=e=>{const m=Math.min(innerWidth,innerHeight);
- return{x:(2*e.clientX-innerWidth)/m,y:(innerHeight-2*e.clientY)/m}};
-function spawnRipple(e,strength){const u=toUV(e),r=ripples[ripIdx++%2];
- r.x=u.x;r.y=u.y;r.t0=performance.now()/1000;r.w=strength}
-function centroid(){let x=0,y=0;pointers.forEach(p=>{x+=p.x;y+=p.y});
- return{x:x/pointers.size,y:y/pointers.size}}
-function setTargetFromCentroid(){const c0=centroid();
- target={x:c0.x/innerWidth-.5,y:-(c0.y/innerHeight-.5)}}
-c.addEventListener('pointerdown',e=>{try{c.setPointerCapture(e.pointerId)}catch(_){}
- pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
- pressTarget=e.pressure>0?e.pressure:.55;
- if(pointers.size===1){downAt=performance.now();downPos={x:e.clientX,y:e.clientY};
-   spawnRipple(e,.55+pressTarget*.6);setTargetFromCentroid()}
- if(pointers.size===2){const p=[...pointers.values()];
-   pinchStart=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y);pinchBase=pinchTarget}});
-c.addEventListener('pointermove',e=>{if(!pointers.has(e.pointerId))return;
- const prev=centroid();
- pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
- if(e.pressure>0)pressTarget=e.pressure;
- const now=centroid(),dtm=Math.max(1,performance.now()-(c._pt||performance.now()));c._pt=performance.now();
- // velocity in screens/sec, smoothed; drives sway/current locally
- touch.rawVx=((now.x-prev.x)/innerWidth)/(dtm/1000);
- touch.rawVy=(-(now.y-prev.y)/innerHeight)/(dtm/1000);
- setTargetFromCentroid();
- if(pointers.size===2&&pinchStart>0){const p=[...pointers.values()];
-   const d=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y);
-   pinchTarget=Math.min(2.3,Math.max(.5,pinchBase*d/pinchStart))}});
-function endPointer(e){if(!pointers.has(e.pointerId))return;
- const wasTap=pointers.size===1&&performance.now()-downAt<280&&downPos&&
-   Math.hypot(e.clientX-downPos.x,e.clientY-downPos.y)<14;
- pointers.delete(e.pointerId);
- if(wasTap){spawnRipple(e,.9);
-   if(performance.now()-lastTap<380){pinchTarget=1;target={x:0,y:0}} // double-tap reset
-   lastTap=performance.now()}
- if(pointers.size===0){pressTarget=0;target={x:0,y:0}}
- else if(pointers.size===1){const p=[...pointers.values()];pinchStart=0;setTargetFromCentroid()}}
-c.addEventListener('pointerup',endPointer);
-c.addEventListener('pointercancel',endPointer);
-c.addEventListener('wheel',e=>{e.preventDefault();
- pinchTarget=Math.min(2.3,Math.max(.5,pinchTarget*Math.exp(-e.deltaY*.0012)))},{passive:false});
+let pull={x:0,y:0},target={x:0,y:0},drag=false;const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+c.addEventListener('pointerdown',e=>{drag=true;c.setPointerCapture(e.pointerId)});
+c.addEventListener('pointermove',e=>{if(drag)target={x:(e.clientX/innerWidth-.5),y:-(e.clientY/innerHeight-.5)}});
+addEventListener('pointerup',()=>{drag=false;target={x:0,y:0}});
 let acc=reduced?4:0,last=performance.now(),frameMs=16,frames=0;
 (function frame(now){requestAnimationFrame(frame);const rawDt=(now-last)/1000;last=now;
  frameMs=frameMs*.92+Math.min(rawDt*1000,100)*.08;
@@ -275,30 +139,14 @@ let acc=reduced?4:0,last=performance.now(),frameMs=16,frames=0;
    if(frameMs>21&&scale>.55){scale=Math.max(.55,scale*.82);resize()}
    else if(frameMs<11.5&&scale<scaleCap){scale=Math.min(scaleCap,scale*1.12);resize()}}
  if(!reduced&&!document.hidden)acc+=Math.min(.05,rawDt);
- const dt=Math.min(.05,rawDt);
- const steps=Math.max(1,Math.ceil(dt/.008)),h=dt/steps;
- for(let i=0;i<steps;i++){ // m x'' = k(target-x) - c x'
-   springVx+=(SPRING_K*(target.x-touch.x)-SPRING_C*springVx)/SPRING_M*h;
-   springVy+=(SPRING_K*(target.y-touch.y)-SPRING_C*springVy)/SPRING_M*h;
-   touch.x+=springVx*h;touch.y+=springVy*h;}
- touch.vx=springVx;touch.vy=springVy; // shader velocity = spring velocity, screens/sec
- touch.pressure+=(pressTarget-touch.pressure)*(1-Math.exp(-dt*10));
- touch.pinch+=(pinchTarget-touch.pinch)*(1-Math.exp(-dt*8));
- touch.active+=((pointers.size?1:0)-touch.active)*(1-Math.exp(-dt*6));
- touch.pointers=pointers.size;
+ pull.x+=(target.x-pull.x)*.07;pull.y+=(target.y-pull.y)*.07;
  const L=window.__lab||{effSpeed:1,effHue:1,effGlow:1,effTwist:0,symmetry:12,bass:0,mid:0,treble:0};
- gl.uniform2f(U('R'),c.width,c.height);gl.uniform2f(U('P'),touch.x,touch.y);
- gl.uniform2f(U('PVEL'),Math.max(-1.6,Math.min(1.6,touch.vx)),Math.max(-1.6,Math.min(1.6,touch.vy)));
- gl.uniform1f(U('PRESS'),touch.pressure);gl.uniform1f(U('PINCH'),touch.pinch);
- gl.uniform1f(U('TOUCH'),touch.active);
- const nowS=performance.now()/1000;
- gl.uniform4f(U('RIP0'),ripples[0].x,ripples[0].y,nowS-ripples[0].t0,ripples[0].w);
- gl.uniform4f(U('RIP1'),ripples[1].x,ripples[1].y,nowS-ripples[1].t0,ripples[1].w);
+ gl.uniform2f(U('R'),c.width,c.height);gl.uniform2f(U('P'),pull.x,pull.y);
  gl.uniform1f(U('T'),acc);
- gl.uniform1f(U('FLOW'),+flowEl.value*L.effSpeed);gl.uniform1f(U('HUE'),+hueEl.value*L.effHue);
- gl.uniform1f(U('SPREAD'),+spreadEl.value*(1+(L.effTwist||0)*.2));
+ gl.uniform1f(U('FLOW'),+flow.value*L.effSpeed);gl.uniform1f(U('HUE'),+hue.value*L.effHue);
+ gl.uniform1f(U('SPREAD'),+spread.value*(1+(L.effTwist||0)*.2));
  gl.uniform1f(U('GLOW'),L.effGlow);gl.uniform1f(U('SYM'),L.symmetry);
  gl.uniform1f(U('BASS'),L.bass);gl.uniform1f(U('MID'),L.mid);gl.uniform1f(U('TREB'),L.treble);
  gl.uniform1f(U('TWIST'),L.effTwist||0);
- gl.drawArrays(gl.TRIANGLES,0,3);window.__state={t:acc,scale,frameMs,touch:{...touch}}})(performance.now());
+ gl.drawArrays(gl.TRIANGLES,0,3);window.__state={t:acc,scale,frameMs}})(performance.now());
 </script><script src="controls.js"></script></body></html>
