@@ -1,0 +1,40 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chrysalis Fractal Tunnel</title>
+<style>body{margin:0;background:#07060d;color:#fff;font-family:Georgia,serif;overflow:hidden}#gl{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+.ui{position:fixed;left:20px;bottom:20px;text-shadow:0 2px 18px #000;pointer-events:none}h1{margin:0;font-weight:400;font-size:clamp(28px,6vw,52px)}p{font:600 13px system-ui;max-width:330px;line-height:1.5}
+button{pointer-events:auto;background:#ffffff18;color:#fff;border:1px solid #ffffff44;border-radius:999px;padding:10px 16px;font:700 13px system-ui}</style></head><body>
+<canvas id="gl"></canvas><div class="ui"><h1>Chrysalis tunnel</h1><p>Drag to steer, scroll to dive. Original mandala-fractal shader, hue racing the rings.</p><button id="b">Pause</button></div>
+<script>
+const c=document.getElementById('gl'),gl=c.getContext('webgl');let W,H;
+function rs(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;c.width=W*d;c.height=H*d;gl.viewport(0,0,c.width,c.height)}addEventListener('resize',rs);rs();
+const vs='attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
+const fs=`precision highp float;uniform vec2 R;uniform float T,SPEED;uniform vec2 STEER;
+vec3 pal(float t){return .5+.5*cos(6.28318*(t+vec3(0.,.33,.67)));}
+void main(){vec2 uv=(gl_FragCoord.xy*2.-R)/min(R.x,R.y);uv+=STEER;
+ float a=atan(uv.y,uv.x),r=length(uv);
+ // 12-fold kaleidoscope fold
+ float seg=6.28318/12.;a=abs(mod(a,seg)-seg*.5);
+ vec2 p=vec2(cos(a),sin(a))*r;
+ float z=1./max(r,.08)+T*SPEED;
+ float rings=sin(z*6.+sin(a*12.)*1.5);
+ float spokes=sin(a*36.-T*.7);
+ float lace=smoothstep(.2,.95,rings*.5+spokes*.5);
+ vec3 col=pal(z*.08+T*.03)*lace;
+ col+=pal(z*.08+.5)*pow(max(0.,1.-r),2.)*.8;
+ col*=smoothstep(0.,.25,r)*1.15;
+ gl_FragColor=vec4(pow(col,vec3(.85)),1.);}`;
+function sh(t,s){const x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);return x}
+const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,vs));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(pr);gl.useProgram(pr);
+const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+const loc=gl.getAttribLocation(pr,'p');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+const U=n=>gl.getUniformLocation(pr,n);let steer={x:0,y:0},target={x:0,y:0},speed=0.55,paused=matchMedia('(prefers-reduced-motion: reduce)').matches,drag=null;
+c.addEventListener('pointerdown',e=>drag={x:e.clientX,y:e.clientY});
+c.addEventListener('pointermove',e=>{if(drag){target.x=(e.clientX-drag.x)/W*.8;target.y=-(e.clientY-drag.y)/H*.8}});
+addEventListener('pointerup',()=>{drag=null;target={x:0,y:0}});
+addEventListener('wheel',e=>{speed=Math.max(.05,Math.min(2,speed+e.deltaY*.001))},{passive:true});
+document.getElementById('b').onclick=e=>{paused=!paused;e.target.textContent=paused?'Play':'Pause'};
+let start=performance.now(),acc=0,last=start;
+(function f(now){requestAnimationFrame(f);const dt=(now-last)/1000;last=now;if(!paused)acc+=dt;
+ steer.x+=(target.x-steer.x)*.06;steer.y+=(target.y-steer.y)*.06;
+ gl.uniform2f(U('R'),c.width,c.height);gl.uniform1f(U('T'),acc);gl.uniform1f(U('SPEED'),speed);gl.uniform2f(U('STEER'),steer.x,steer.y);
+ gl.drawArrays(gl.TRIANGLES,0,3);window.__state={t:acc,speed}})(start);
+</script></body></html>
