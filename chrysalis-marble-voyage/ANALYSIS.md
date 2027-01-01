@@ -11,3 +11,5 @@ QA: phone 390x844 headless Chromium screenshot verified render; software only, r
 Compare 3/4 vs 1/2: UON = pure shader immersion, no subject/track, saturation/HDR as hook, loop as wallpaper; Planet Zaza = subject journey with triggers/portals. Adaptation adds tunnel.html: original 12-fold kaleidoscope fold, 1/r zoom, ring+spoke lace, cosine palette hue race, drag steer, scroll dive speed 0.05-2, reduced-motion pause. No HDR claim (SDR web), no copied assets/music.
 
 5. Dg0gRFjMhQ8 (photismapp, Dec 11): UON scene pack in Photism audio-reactive VST/web app — 4 scenes, 20 presets, sliders mapped to EQ band/sidechain/LFO, marketplace revenue share. Lesson: sellable abstraction = scenes + presets + modulation mapping, not just loops. Adaptation: tunnel.html gains Speed/Twist/Hue sliders + LFO->twist modulation (sine 2.2rad/s, depth slider), original code.
+
+6. DchWxKmxniU (uon.visuals, Aug 26): HDR hypercolor loop, same UON formula. No new technique beyond 3/4; reinforces saturation/intensity positioning. Adaptation already covers via hue-race slider; no HDR claim made.
