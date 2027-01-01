@@ -4,100 +4,298 @@
 #hud h1{font:400 22px Georgia,serif;margin:0 0 4px}#hud p{margin:3px 0 8px;line-height:1.45;color:#e8def5}
 #hud label{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:5px 0}#hud input[type=range]{flex:1;accent-color:#e879c6;min-width:70px}
 #hud .row{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}#hud button{background:#ffffff18;color:#fff;border:1px solid #ffffff44;border-radius:999px;padding:7px 11px;font:700 12px system-ui;cursor:pointer}
+#hud button.on{background:#e879c6;color:#160a1c}
 #hud input[type=text]{width:100%;background:#1c1430;color:#fff;border:1px solid #ffffff44;border-radius:8px;padding:7px;box-sizing:border-box}
+#hud details{border-top:1px solid #ffffff22;padding:5px 0}#hud summary{cursor:pointer;font:700 12px system-ui;letter-spacing:.04em;text-transform:uppercase;color:#f0b7d8;padding:3px 0}
 @media(max-width:640px){#hud p{display:none}#hud{width:min(240px,62vw)}}</style></head><body>
 <canvas id="gl"></canvas>
-<div id="hud"><h1>Shader Stack</h1><p>Layer effects over a procedural mandala, your image/video, or text. Every layer is a slider — stack them in any combination. Touch drag bends the glass; audio wiring stays separate.</p>
+<div id="hud"><h1>Shader Stack</h1><p>25 layered modifiers over a procedural mandala, your image/video, or text. Every layer is a normalized 0–1 slider with mix bypass at zero. Drag to stir / bend — touch is its own channel, separate from audio reactivity.</p>
 <div class="row"><button id="srcBtn">Load image/video</button><input id="srcFile" type="file" accept="image/*,video/*" hidden><button id="procBtn">Procedural</button></div>
 <input id="txt" type="text" value="CHRYSALIS" maxlength="24" aria-label="Text layer">
-<label>Fluted glass <input id="fx_flute" type="range" min="0" max="1" step=".01" value=".45"></label>
-<label>Refraction <input id="fx_refr" type="range" min="0" max="1" step=".01" value=".5"></label>
-<label>Chromatic split <input id="fx_chroma" type="range" min="0" max="1" step=".01" value=".35"></label>
-<label>Halftone <input id="fx_half" type="range" min="0" max="1" step=".01" value="0"></label>
-<label>Dot matrix <input id="fx_dot" type="range" min="0" max="1" step=".01" value="0"></label>
-<label>Glitch slices <input id="fx_glitch" type="range" min="0" max="1" step=".01" value=".15"></label>
-<label>Wireframe <input id="fx_wire" type="range" min="0" max="1" step=".01" value="0"></label>
-<label>Magnify lens <input id="fx_mag" type="range" min="0" max="1" step=".01" value=".3"></label>
-<label>Blur glow <input id="fx_blur" type="range" min="0" max="1" step=".01" value=".25"></label>
+<div class="row" id="presets"></div>
+<div id="groups"></div>
 <div class="row"><button id="rand">Random stack</button><button id="clear">Clear</button></div></div>
 <script src="controls.js"></script><script>
 /* Chrysalis Shader Stack — original editor, Jennipher Laura / MelodicBloom.
-   Layered image-shader effects in one pass. Physics/math:
-   - Fluted glass: cylindrical lens array, Snell refraction offset dx = (n-1) * slope,
-     slope from sin(fluteCount * x); per-channel Cauchy dispersion n(lambda)=A+B/lambda^2.
-   - Magnify lens: radial barrel mapping r' = r / (1 + k r^2) around pointer.
-   - Halftone/dot: screen-space dot grid, radius proportional to sqrt(luminance).
-   - Glitch: hash-row slice displacement, quantized in time.
-   Source: procedural mandala, uploaded image/video (local only), or text rendered to texture. */
+   25 modifiers, each uniform 0..1, mix(original, modified, amt) bypass.
+   Real math, documented per effect:
+   - Fluted glass: cylindrical lens array, Snell offset dx=(n-1)*slope; Cauchy n(l)=A+B/l^2 per channel.
+   - Magnify: radial barrel inverse r'=r/(1+k r^2) around pointer.
+   - Clockwork iris: 7 concentric rings, alternating angular velocity w_i=(-1)^i*(w0+i*dw),
+     bevel shading from ring-boundary distance (mechanical depth).
+   - Isometric extrusion: 30deg isometric lattice, tile height h=luminance(tile centre),
+     uv sheared by -h along screen-y, bevel from tile-edge distance.
+   - Louvre blinds: slat tilt angle theta(t); uv.y sheared by tan(theta)*slatPhase, cos shading.
+   - Voronoi fracture: F1/F2 cellular noise; shards drift along hash direction, crack glow ~ 1/(F2-F1).
+   - Slit-scan: column at pointer x frozen, neighbouring columns stretched by exp falloff (time smear).
+   - Polar tunnel: log-polar map u=theta/2pi, v=-log(r) (zoom = translation, seamless dive).
+   - Sine ripple: harmonic displacement + pointer ring wave sin(k r - w t) e^{-r/lambda}.
+   - Pixel sort: luminance-threshold melt, column-hash streak length (waterfall sort evocation).
+   - Reaction-diffusion: true Gray-Scott sim in ping-pong FBO,
+       du/dt = Du lap(u) - u v^2 + F(1-u);  dv/dt = Dv lap(v) + u v^2 - (F+k) v
+     Du=.85 Dv=.42 F=.0545 k=.062 (coral regime), 9-point Laplacian.
+   - Thermal erosion: drip velocity proportional to luminance heat + column noise (acid melt).
+   - Curl smoke: divergence-free advection, v = (d psi/dy, -d psi/dx), psi = fbm; pointer stir injects velocity.
+   - Caustics: iterative light-web refraction pattern (voronoi-edge sharpening).
+   - Anamorphic flare: horizontal bright-pass streak convolution, 1/(1+|x|) falloff.
+   - Sobel edge: 3x3 gradient operator magnitude -> neon contour.
+   - Bayer duotone: 4x4 ordered dither matrix threshold, two-ink mapping.
+   - Chromatic feedback: previous frame (ping-pong FBO) resampled at scale .985, rotation .012 rad,
+     per-channel radial offsets, decay .93 — infinite echo trail.
+   Touch: pointer position/velocity/pressure drive lens, slit, ripple, curl stir only.
+   Audio (controls.js __lab): bass/beat modulate glow/pulse only — never touch fields. */
+const FX=[
+ // key,label,group,default
+ ['flute','Fluted glass','Glass & light',.45],['refr','Refraction','Glass & light',.5],
+ ['chroma','Chromatic split','Glass & light',.35],['mag','Magnify lens','Glass & light',.3],
+ ['blur','Blur glow','Glass & light',.25],['caustic','Caustic water','Glass & light',0],
+ ['anam','Anamorphic flare','Glass & light',0],
+ ['clock','Clockwork iris','Mechanical',0],['iso','Isometric extrusion','Mechanical',0],
+ ['louvre','Louvre blinds','Mechanical',0],['voro','Voronoi fracture','Mechanical',0],
+ ['slit','Slit-scan smear','Warp & displace',0],['polar','Polar tunnel','Warp & displace',0],
+ ['ripple','Sine ripple','Warp & displace',0],['sort','Pixel sort melt','Warp & displace',0],
+ ['glitch','Glitch slices','Warp & displace',.15],
+ ['react','Reaction-diffusion','Elemental',0],['thermal','Thermal erosion','Elemental',0],
+ ['curl','Curl-noise smoke','Elemental',0],
+ ['half','Halftone','Print & filter',0],['dot','Dot matrix','Print & filter',0],
+ ['wire','Wireframe','Print & filter',0],['sobel','Sobel neon edge','Print & filter',0],
+ ['bayer','Bayer duotone','Print & filter',0],['feed','Chromatic feedback','Print & filter',0]];
+const PRESETS={
+ 'Mechanical':{clock:.8,iso:.55,louvre:.5,voro:.45,flute:.25,chroma:.3,blur:.15},
+ 'Warp Melt':{slit:.65,ripple:.7,sort:.6,curl:.5,chroma:.45,blur:.3,mag:.4},
+ 'Elemental':{react:.75,thermal:.55,curl:.65,caustic:.6,blur:.35,chroma:.3},
+ 'Cinematic':{anam:.8,caustic:.35,flute:.5,refr:.6,chroma:.5,blur:.45,sobel:.25},
+ 'Turing Coral':{react:.95,curl:.4,caustic:.45,blur:.3,chroma:.35},
+ 'Feedback Echo':{feed:.85,polar:.35,ripple:.4,chroma:.6,blur:.3,anam:.4},
+ 'Print Shop':{half:.6,dot:.5,bayer:.55,wire:.4,sobel:.45,glitch:.3}};
+const groupsEl=document.getElementById('groups');const seen={};
+FX.forEach(([k,label,g,d])=>{if(!seen[g]){const det=document.createElement('details');det.open=(g==='Glass & light'||g==='Mechanical');
+ det.innerHTML=`<summary>${g}</summary>`;groupsEl.appendChild(det);seen[g]=det}
+ const l=document.createElement('label');l.innerHTML=`${label} <input id="fx_${k}" type="range" min="0" max="1" step=".01" value="${d}">`;seen[g].appendChild(l)});
+const val=k=>+document.getElementById('fx_'+k).value;
+const setFx=(k,v)=>{const e=document.getElementById('fx_'+k);if(e)e.value=v};
+function applyPreset(name){FX.forEach(([k])=>setFx(k,0));const p=PRESETS[name]||{};
+ Object.entries(p).forEach(([k,v])=>setFx(k,v));
+ document.querySelectorAll('#presets button').forEach(b=>b.classList.toggle('on',b.textContent===name))}
+const presetsEl=document.getElementById('presets');
+Object.keys(PRESETS).forEach(n=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>applyPreset(n);presetsEl.appendChild(b)});
+// URL params: ?preset=Mechanical or ?clock=.8&voro=.6 (shareable stacks + QA)
+(()=>{const q=new URLSearchParams(location.search);
+ if(q.get('preset')&&PRESETS[q.get('preset')])applyPreset(q.get('preset'));
+ if(q.get('clear')==='1')FX.forEach(([k])=>setFx(k,0));
+ FX.forEach(([k])=>{if(q.has(k))setFx(k,Math.min(1,Math.max(0,+q.get(k))))});
+ if(q.get('hud')==='0'){document.getElementById('hud').style.display='none';
+  const hideLab=()=>{const l=document.getElementById('lab');if(l)l.style.display='none'};
+  hideLab();setTimeout(hideLab,50)}})();
+window.__stack={set:(o)=>Object.entries(o).forEach(([k,v])=>setFx(k,v)),get:()=>Object.fromEntries(FX.map(([k])=>[k,val(k)])),preset:applyPreset,FX:FX.map(f=>f[0])};
+
 const c=document.getElementById('gl'),gl=c.getContext('webgl2',{preserveDrawingBuffer:true});
-let W,H;function rs(){const d=Math.min(devicePixelRatio||1,1.75);W=innerWidth;H=innerHeight;c.width=W*d;c.height=H*d;gl.viewport(0,0,c.width,c.height)}addEventListener('resize',rs);rs();
+let W,H;function rs(){const d=Math.min(devicePixelRatio||1,1.5);W=innerWidth;H=innerHeight;c.width=Math.round(W*d);c.height=Math.round(H*d);gl.viewport(0,0,c.width,c.height);makeFBOs()}addEventListener('resize',rs);
 const vs=`#version 300 es
 in vec2 p;out vec2 vUv;void main(){vUv=p*.5+.5;gl_Position=vec4(p,0.,1.);}`;
 const fs=`#version 300 es
 precision highp float;in vec2 vUv;out vec4 o;
-uniform vec2 R,P;uniform float T,HUE,GLOW,BASS,BEAT,USE_TEX;
+uniform vec2 R,P,PV;uniform float T,HUE,GLOW,BASS,BEAT,USE_TEX,PRESS;
 uniform float FLUTE,REFR,CHROMA,HALF,DOT,GLITCH,WIRE,MAG,BLUR;
-uniform sampler2D TEX;
+uniform float CLOCK,ISO,LOUVRE,VORO,SLIT,POLAR,RIPPLE,SORT,REACT,THERMAL,CURL,CAUSTIC,ANAM,SOBEL,BAYER,FEED;
+uniform sampler2D TEX,RDTEX,PREV;
 vec3 pal(float t){return .5+.5*cos(6.2831*(t+vec3(0.,.33,.67)));}
 float hash(float n){return fract(sin(n)*43758.5453);}
+float hash21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+ return mix(mix(hash21(i),hash21(i+vec2(1,0)),f.x),mix(hash21(i+vec2(0,1)),hash21(i+vec2(1,1)),f.x),f.y);}
+float fbm(vec2 p){float v=0.,a=.5;for(int i=0;i<4;i++){v+=a*noise(p);p=p*2.03+11.7;a*=.5;}return v;}
+float lum(vec3 c){return dot(c,vec3(.299,.587,.114));}
+mat2 rot(float a){float s=sin(a),co=cos(a);return mat2(co,-s,s,co);}
 vec3 mandala(vec2 uv,float t){vec2 p=(uv-.5)*2.;p.x*=R.x/R.y;float r=length(p),a=atan(p.y,p.x);
  float pet=.5+.5*cos(a*12.+sin(r*7.-t*.35)*1.4);float ring=.5+.5*cos(r*34.-t*.7+pet*3.);
  vec3 col=mix(vec3(.05,.02,.12),vec3(.02,.45,.48),smoothstep(1.2,.1,r));
  col=mix(col,vec3(.9,.25,.62),smoothstep(.75,.98,pet)*smoothstep(.4,.9,ring)*.8);
  col=mix(col,vec3(.95,.62,.18),pow(ring,6.)*.6*smoothstep(1.,.2,r));
  col+=pal(.6+t*.02)*pow(pet,8.)*.35;return col;}
-vec3 source(vec2 uv){return USE_TEX>.5?texture(TEX,uv).rgb:mandala(uv,T);}
-void main(){vec2 uv=vUv;vec2 asp=vec2(R.x/R.y,1.);
- // magnify lens around pointer (barrel inverse mapping)
- vec2 d=(uv-P)*asp;float r2=dot(d,d);
- uv=mix(uv,P+(uv-P)/(1.+MAG*2.2*exp(-r2*6.)),MAG);
- // glitch slices (quantized time rows)
- float row=floor(uv.y*36.);float gstep=floor(T*7.);
- float shift=(hash(row*17.3+gstep)-.5)*.16*GLITCH*step(.72,hash(row+gstep*3.1));
- uv.x+=shift;
- // fluted glass: cylindrical lenses + Cauchy dispersion per channel
- float flutes=26.;float phase=uv.x*flutes*6.2831;
- float slope=cos(phase);float refrAmt=FLUTE*REFR*.028;
+vec3 source(vec2 uv){return USE_TEX>.5?texture(TEX,clamp(uv,0.,1.)).rgb:mandala(uv,T);}
+float causticPat(vec2 uv,float t){vec2 p=mod(uv*6.2831,6.2831)-250.;vec2 i=p;float c=1.;float inten=.005;
+ for(int n=0;n<4;n++){float tt=t*(1.-(3.5/float(n+1)));i=p+vec2(cos(tt-i.x)+sin(tt+i.y),sin(tt-i.y)+cos(tt+i.x));
+  c+=1./length(vec2(p.x/(sin(i.x+tt)/inten),p.y/(cos(i.y+tt)/inten)));}
+ c/=4.;c=1.17-pow(c,1.4);return pow(abs(c),7.);}
+void main(){vec2 uv=vUv;vec2 asp=vec2(R.x/R.y,1.);float shade=1.;vec3 add=vec3(0.);
+ // ---- UV warp chain (each mix-bypassed) ----
+ if(POLAR>.001){vec2 p=(uv-.5)*asp;float r=max(length(p),1e-4);float a=atan(p.y,p.x);
+  float tx=a/6.2831+.5;tx=1.-abs(1.-2.*fract(tx)); // mirrored wrap: continuous at theta seam
+  vec2 tuv=vec2(tx,fract(-log(r)*.32+T*.045));uv=mix(uv,tuv,POLAR*.92);}
+ if(CLOCK>.001){vec2 p=(uv-.5)*asp;float r=length(p);float ring=floor(r*7.);
+  float dir=mod(ring,2.)*2.-1.;float ang=dir*(T*.12+ring*.1)*CLOCK;
+  vec2 q=rot(ang)*p;vec2 wuv=q/asp+.5;uv=mix(uv,wuv,CLOCK);
+  float bd=abs(fract(r*7.)-.5);shade*=mix(1.,.55+.45*smoothstep(.5,.32,bd),CLOCK); // bevel
+  add+=pal(.55+HUE*.03)*smoothstep(.47,.5,bd)*CLOCK*.35;} // ring seam glint
+ if(VORO>.001){vec2 g=uv*vec2(7.*asp.x,7.);vec2 ip=floor(g),fp=fract(g);
+  float f1=8.,f2=8.;vec2 id=vec2(0.);
+  for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 gg=vec2(float(i),float(j));
+   vec2 o2=vec2(hash21(ip+gg),hash21(ip+gg+19.));o2=.5+.42*sin(T*.6+6.2831*o2);
+   float d=length(gg+o2-fp);if(d<f1){f2=f1;f1=d;id=ip+gg;}else if(d<f2)f2=d;}
+  vec2 drift=(vec2(hash21(id),hash21(id+7.))-.5)*.05*(0.6+0.4*sin(T*.8+hash21(id)*6.28));
+  uv=mix(uv,uv+drift,VORO);
+  float crack=1.-smoothstep(0.,.09,f2-f1);add+=pal(.75+HUE*.03)*crack*VORO*.8;}
+ if(LOUVRE>.001){float slats=14.;float ph=fract(uv.y*slats);
+  float tilt=tan(sin(T*.7)*.6)*LOUVRE;
+  vec2 wuv=uv;wuv.y+=(ph-.5)*tilt/slats*2.2;uv=mix(uv,wuv,LOUVRE);
+  shade*=mix(1.,.45+.55*pow(sin(ph*3.1416),1.5),LOUVRE);}
+ if(ISO>.001){mat2 isoM=mat2(.866,.5,-.866,.5);vec2 q=isoM*(uv*vec2(10.*asp.x,10.));
+  vec2 cell=floor(q);vec2 ctr=inverse(isoM)*(cell+.5)/vec2(10.*asp.x,10.);
+  float h=lum(source(ctr));
+  vec2 wuv=uv+vec2(0.,-h*.045*ISO);uv=mix(uv,wuv,ISO);
+  vec2 e=abs(fract(q)-.5);float bev=smoothstep(.5,.36,max(e.x,e.y));
+  shade*=mix(1.,.5+.5*bev*(0.6+0.7*h),ISO);}
+ if(SLIT>.001){float dx=uv.x-P.x;
+  vec2 wuv=uv;wuv.x=P.x+dx*(1.-SLIT*.75*exp(-abs(dx)*7.));
+  wuv.x+=(uv.y-.5)*SLIT*.22*sin(T*.4);uv=mix(uv,wuv,SLIT);}
+ if(RIPPLE>.001){vec2 wuv=uv+vec2(sin(uv.y*42.+T*2.1),cos(uv.x*36.-T*1.7))*.008*RIPPLE;
+  vec2 d=(uv-P)*asp;float dist=length(d);
+  wuv+=normalize(d+1e-5)*sin(dist*55.-T*6.)*exp(-dist*3.5)*.012*RIPPLE*(0.5+PRESS);
+  uv=mix(uv,wuv,RIPPLE);}
+ if(SORT>.001){float th=.34+.16*sin(T*.3);float colN=hash(floor(uv.x*220.));
+  float reach=SORT*.48*(.35+.65*colN);
+  float lAbove=lum(source(uv+vec2(0.,reach*.7)));
+  float melt=smoothstep(th,1.,lAbove);
+  vec2 wuv=uv;wuv.y+=reach*melt;uv=mix(uv,wuv,SORT);}
+ if(THERMAL>.001){float l0=lum(source(uv));
+  float drip=noise(vec2(uv.x*90.,uv.y*2.5-T*.25));
+  vec2 wuv=uv;wuv.y+=THERMAL*.3*smoothstep(.4,.95,l0)*drip;uv=mix(uv,wuv,THERMAL);}
+ if(CURL>.001){float e=.012;vec2 sp=uv*3.2+vec2(0.,-T*.05);
+  float psiC=fbm(sp);
+  float dpsiDx=(fbm(sp+vec2(e,0.))-psiC)/e;float dpsiDy=(fbm(sp+vec2(0.,e))-psiC)/e;
+  vec2 vel=vec2(dpsiDy,-dpsiDx); // divergence-free curl of stream function
+  vec2 d=(uv-P)*asp;float stir=exp(-dot(d,d)*7.)*(0.4+PRESS);
+  vec2 wuv=uv+vel*.028*CURL+PV*stir*.05*CURL;uv=mix(uv,wuv,CURL);}
+ // magnify lens around pointer (touch channel)
+ if(MAG>.001){vec2 d=(uv-P)*asp;float r2=dot(d,d);
+  uv=mix(uv,P+(uv-P)/(1.+MAG*2.2*exp(-r2*6.)),MAG);}
+ // glitch slices
+ if(GLITCH>.001){float row=floor(uv.y*36.);float gstep=floor(T*7.);
+  uv.x+=(hash(row*17.3+gstep)-.5)*.16*GLITCH*step(.72,hash(row+gstep*3.1));}
+ // ---- base sample: fluted glass Snell + Cauchy ----
+ float phase=uv.x*26.*6.2831;float slope=cos(phase);float refrAmt=FLUTE*REFR*.028;
  vec3 col;
  col.r=source(uv+vec2(slope*refrAmt*1.06,0.)).r;
  col.g=source(uv+vec2(slope*refrAmt,0.)).g;
  col.b=source(uv+vec2(slope*refrAmt*.94,0.)).b;
  col=mix(source(uv),col,clamp(FLUTE*1.6,0.,1.));
- col+=vec3(1.)*pow(abs(sin(phase)),18.)*FLUTE*.22; // flute ridge highlights
- // chromatic aberration (radial dispersion)
- vec2 ca=(uv-.5)*CHROMA*.05;
- col.r=mix(col.r,source(uv+ca).r,CHROMA);col.b=mix(col.b,source(uv-ca).b,CHROMA);
- // blur glow: 8-tap ring
- vec3 blur=vec3(0.);for(int i=0;i<8;i++){float a=float(i)/8.*6.2831;blur+=source(uv+vec2(cos(a),sin(a))*.012);}
- col=mix(col,blur/8.,BLUR*.55)+blur/8.*BLUR*.35*(1.+BASS);
- float lum=dot(col,vec3(.299,.587,.114));
- // halftone screen
- if(HALF>.01){vec2 g=uv*vec2(R.x,R.y)/9.;vec2 f=fract(g)-.5;
-  float dotr=sqrt(clamp(lum,0.,1.))*.48;float m=smoothstep(dotr,dotr-.12,length(f));
-  vec3 ht=mix(vec3(.04,.02,.08),pal(.9+HUE*.05)*1.1,m);col=mix(col,ht,HALF);}
- // dot matrix
- if(DOT>.01){vec2 g=uv*vec2(R.x,R.y)/13.;vec2 f=fract(g)-.5;vec2 cell=floor(g);
-  vec3 cc=source((cell+.5)*13./R);float cl=dot(cc,vec3(.299,.587,.114));
+ col+=vec3(1.)*pow(abs(sin(phase)),18.)*FLUTE*.22;
+ if(CHROMA>.001){vec2 ca=(uv-.5)*CHROMA*.05;
+  col.r=mix(col.r,source(uv+ca).r,CHROMA);col.b=mix(col.b,source(uv-ca).b,CHROMA);}
+ if(BLUR>.001){vec3 blur=vec3(0.);for(int i=0;i<8;i++){float a=float(i)/8.*6.2831;blur+=source(uv+vec2(cos(a),sin(a))*.012);}
+  col=mix(col,blur/8.,BLUR*.55)+blur/8.*BLUR*.35*(1.+BASS);}
+ col*=shade;col+=add;
+ float lum0=lum(col);
+ // reaction-diffusion dissolve (Gray-Scott v field as living mask)
+ if(REACT>.001){vec2 rd=texture(RDTEX,vUv).rg;float v=rd.g+(1.-rd.r)*.6;
+  float m=smoothstep(.06,.3,v);
+  vec3 coral=mix(vec3(.03,.01,.07),pal(.82+HUE*.04+v*.5)*1.25,m);
+  float edge=smoothstep(.05,.12,v)*(1.-smoothstep(.12,.3,v));
+  coral+=pal(.6)*edge*1.4;
+  col=mix(col,coral,REACT*(0.25+0.75*m));}
+ // thermal glow on hot pixels
+ if(THERMAL>.001){float heat=smoothstep(.55,1.,lum0);
+  col=mix(col,col+vec3(1.,.38,.08)*heat*1.5,THERMAL*.85);}
+ // caustics
+ if(CAUSTIC>.001){float ca=causticPat(uv*asp*1.5+vec2(0.,T*.02),T*.5);
+  col+=vec3(.65,.9,1.)*ca*CAUSTIC*1.7*(0.4+0.6*lum0);}
+ // anamorphic streak (horizontal bright-pass convolution)
+ if(ANAM>.001){vec3 streak=vec3(0.);float wsum=0.;
+  for(int i=-10;i<=10;i++){if(i==0)continue;float fi=float(i);
+   float w=1./(1.+abs(fi)*.5);vec3 s=source(uv+vec2(fi*.016,0.));
+   streak+=max(s-.32,0.)*w;wsum+=w;}
+  streak/=wsum;col+=streak*vec3(.55,.75,1.4)*ANAM*3.6;}
+ // sobel neon edge
+ if(SOBEL>.001){vec2 tx=1.5/R;float tl=lum(source(uv+vec2(-tx.x,tx.y))),tc=lum(source(uv+vec2(0.,tx.y))),tr=lum(source(uv+vec2(tx.x,tx.y)));
+  float ml=lum(source(uv+vec2(-tx.x,0.))),mr=lum(source(uv+vec2(tx.x,0.)));
+  float bl=lum(source(uv+vec2(-tx.x,-tx.y))),bc=lum(source(uv+vec2(0.,-tx.y))),br=lum(source(uv+vec2(tx.x,-tx.y)));
+  float gx=(tr+2.*mr+br)-(tl+2.*ml+bl);float gy=(tl+2.*tc+tr)-(bl+2.*bc+br);
+  float mag=clamp(length(vec2(gx,gy))*2.2,0.,1.);
+  vec3 edge=pal(.58+HUE*.04+mag*.25)*mag*1.5;
+  col=mix(col,edge,SOBEL);}
+ // halftone / dot matrix / wireframe (original layers)
+ if(HALF>.001){vec2 g=uv*R/9.;vec2 f=fract(g)-.5;
+  float dotr=sqrt(clamp(lum0,0.,1.))*.48;float m=smoothstep(dotr,dotr-.12,length(f));
+  col=mix(col,mix(vec3(.04,.02,.08),pal(.9+HUE*.05)*1.1,m),HALF);}
+ if(DOT>.001){vec2 g=uv*R/13.;vec2 f=fract(g)-.5;vec2 cell=floor(g);
+  vec3 cc=source((cell+.5)*13./R);float cl=lum(cc);
   float m=smoothstep(.46,.34,length(f))*step(.08,cl);
   col=mix(col,cc*1.5*m,DOT);}
- // wireframe overlay (geometric grid + diagonals)
- if(WIRE>.01){vec2 g=abs(fract(uv*vec2(14.,18.))-.5);
+ if(WIRE>.001){vec2 g=abs(fract(uv*vec2(14.,18.))-.5);
   float line=smoothstep(.48,.5,max(g.x,g.y));
   float diag=smoothstep(.47,.5,abs(fract((uv.x+uv.y)*10.)-.5));
   col+=pal(.55+HUE*.04)*max(line,diag)*WIRE*.9;}
+ // bayer ordered duotone
+ if(BAYER>.001){ivec2 ip=ivec2(mod(gl_FragCoord.xy,4.));
+  int idx=ip.x+ip.y*4;float b=0.;
+  // 4x4 Bayer matrix /16
+  if(idx==0)b=0.;else if(idx==1)b=8.;else if(idx==2)b=2.;else if(idx==3)b=10.;
+  else if(idx==4)b=12.;else if(idx==5)b=4.;else if(idx==6)b=14.;else if(idx==7)b=6.;
+  else if(idx==8)b=3.;else if(idx==9)b=11.;else if(idx==10)b=1.;else if(idx==11)b=9.;
+  else if(idx==12)b=15.;else if(idx==13)b=7.;else if(idx==14)b=13.;else b=5.;
+  float th=(b+.5)/16.;float q=step(th,lum0);
+  vec3 duo=mix(vec3(.08,.03,.2),pal(.78+HUE*.04)*1.45,q);
+  duo=mix(duo,pal(.45+HUE*.04),smoothstep(.35,.65,lum0)*q*.6);
+  col=mix(col,duo,BAYER);}
+ // chromatic feedback echo (previous frame, scaled/rotated/decayed)
+ if(FEED>.001){vec2 fp=(vUv-.5)*asp;fp=rot(.02)*fp*.98;vec2 fuv=fp/asp+.5;
+  vec2 ca=(vUv-.5)*.02*FEED;
+  vec3 prev;prev.r=texture(PREV,fuv+ca).r;prev.g=texture(PREV,fuv).g;prev.b=texture(PREV,fuv-ca).b;
+  prev*=vec3(.97,.94,1.03)*.95; // decay + hue drift toward violet
+  col=mix(col,max(col,prev),FEED*.78);}
  col*=GLOW*(1.+BEAT*.25);
- col=col/(1.+col*.45);float l=dot(col,vec3(.299,.587,.114));col=mix(vec3(l),col,1.2);
+ col=col/(1.+col*.45);float l=lum(col);col=mix(vec3(l),col,1.2);
  o=vec4(clamp(col,0.,1.),1.);}`;
-function sh(t,s){const x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(x));return x}
-const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,vs));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(pr);gl.useProgram(pr);
-const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
-const loc=gl.getAttribLocation(pr,'p');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+// Gray-Scott reaction-diffusion sim pass
+const rdFs=`#version 300 es
+precision highp float;in vec2 vUv;out vec4 o;uniform sampler2D S;uniform vec2 TX;uniform float SEED,T;
+float hash21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+ return mix(mix(hash21(i),hash21(i+vec2(1,0)),f.x),mix(hash21(i+vec2(0,1)),hash21(i+vec2(1,1)),f.x),f.y);}
+void main(){if(SEED>.5){float n=noise(vUv*14.)*.65+noise(vUv*34.+7.)*.35;
+  float v=smoothstep(.58,.78,n)*.55;
+  o=vec4(1.-v,v,0.,1.);return;}
+ vec2 c=texture(S,vUv).rg;
+ vec2 lap=-c;
+ lap+=.2*(texture(S,vUv+vec2(TX.x,0.)).rg+texture(S,vUv-vec2(TX.x,0.)).rg
+        +texture(S,vUv+vec2(0.,TX.y)).rg+texture(S,vUv-vec2(0.,TX.y)).rg);
+ lap+=.05*(texture(S,vUv+TX).rg+texture(S,vUv-TX).rg
+        +texture(S,vUv+vec2(TX.x,-TX.y)).rg+texture(S,vUv+vec2(-TX.x,TX.y)).rg);
+ float u=c.r,v=c.g;float uvv=u*v*v;float F=.0545,k=.062;
+ float du=.85*lap.r-uvv+F*(1.-u);
+ float dv=.42*lap.g+uvv-(F+k)*v;
+ o=vec4(clamp(u+du,0.,1.),clamp(v+dv,0.,1.),0.,1.);}`;
+const blitFs=`#version 300 es
+precision highp float;in vec2 vUv;out vec4 o;uniform sampler2D S;void main(){o=texture(S,vUv);}`;
+function prog(f){const p=gl.createProgram();
+ const mk=(t,s)=>{const x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);
+  if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(x));return x};
+ gl.attachShader(p,mk(gl.VERTEX_SHADER,vs));gl.attachShader(p,mk(gl.FRAGMENT_SHADER,f));gl.linkProgram(p);
+ if(!gl.getProgramParameter(p,gl.LINK_STATUS))console.error(gl.getProgramInfoLog(p));return p}
+const pr=prog(fs),rdPr=prog(rdFs),blitPr=prog(blitFs);
+const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+[pr,rdPr,blitPr].forEach(p=>{const l=gl.getAttribLocation(p,'p');gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,2,gl.FLOAT,false,0,0)});
 const U=n=>gl.getUniformLocation(pr,n);
+function makeTex(w,h,half){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+ if(half&&gl.getExtension('EXT_color_buffer_float'))
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,w,h,0,gl.RGBA,gl.HALF_FLOAT,null);
+ else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);return t}
+function makeFBO(t){const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);
+ gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);return f}
+// feedback ping-pong (canvas res) + RD ping-pong (320^2)
+let fbTex=[],fbFbo=[],fbCur=0;
+function makeFBOs(){fbTex.forEach(t=>gl.deleteTexture(t));fbFbo.forEach(f=>gl.deleteFramebuffer(f));
+ fbTex=[makeTex(c.width,c.height),makeTex(c.width,c.height)];fbFbo=fbTex.map(makeFBO);fbCur=0}
+const RD=320;let rdTex=[makeTex(RD,RD,true),makeTex(RD,RD,true)],rdFbo=rdTex.map(makeFBO),rdCur=0,rdSeeded=false;
 const tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);
 gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
 gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
 let useTex=0,videoEl=null;
-function upload(src){gl.bindTexture(gl.TEXTURE_2D,tex);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+function upload(src){gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
  try{gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,src);useTex=1}catch(e){console.error(e)}}
 const txt=document.getElementById('txt');
 function textTexture(){const t=document.createElement('canvas');t.width=1024;t.height=1024;const x=t.getContext('2d');
@@ -112,21 +310,54 @@ document.getElementById('srcBtn').onclick=()=>document.getElementById('srcFile')
 document.getElementById('srcFile').onchange=e=>{const f=e.target.files[0];if(!f)return;const url=URL.createObjectURL(f);
  if(f.type.startsWith('video')){videoEl=document.createElement('video');videoEl.src=url;videoEl.loop=true;videoEl.muted=true;videoEl.playsInline=true;videoEl.play()}
  else{videoEl=null;const img=new Image();img.onload=()=>upload(img);img.src=url}};
-const fx=['flute','refr','chroma','half','dot','glitch','wire','mag','blur'];
-document.getElementById('rand').onclick=()=>fx.forEach(k=>document.getElementById('fx_'+k).value=(Math.random()*.9).toFixed(2));
-document.getElementById('clear').onclick=()=>fx.forEach(k=>document.getElementById('fx_'+k).value=0);
-let px=.5,py=.5;
-c.addEventListener('pointermove',e=>{px=e.clientX/W;py=1-e.clientY/H});
-c.addEventListener('pointerdown',e=>{px=e.clientX/W;py=1-e.clientY/H});
+document.getElementById('rand').onclick=()=>{FX.forEach(([k])=>setFx(k,Math.random()<.45?(0.25+Math.random()*.65).toFixed(2):0));
+ document.querySelectorAll('#presets button').forEach(b=>b.classList.remove('on'))};
+document.getElementById('clear').onclick=()=>{FX.forEach(([k])=>setFx(k,0));
+ document.querySelectorAll('#presets button').forEach(b=>b.classList.remove('on'))};
+// touch channel: position + velocity + pressure (never written by audio)
+let px=.5,py=.5,pvx=0,pvy=0,press=0,lastPx=null,lastPy=null,lastPt=0;
+function pointer(e){const nx=e.clientX/W,ny=1-e.clientY/H;const now=performance.now();
+ if(lastPx!==null&&now>lastPt){const dt=(now-lastPt)/1000;
+  pvx=pvx*.6+((nx-lastPx)/Math.max(dt,.008))*.4;pvy=pvy*.6+((ny-lastPy)/Math.max(dt,.008))*.4}
+ lastPx=nx;lastPy=ny;lastPt=now;px=nx;py=ny;press=e.pressure>0?e.pressure:(e.buttons?.6:press)}
+c.addEventListener('pointermove',pointer);
+c.addEventListener('pointerdown',e=>{lastPx=null;pointer(e);press=e.pressure>0?e.pressure:.6});
+c.addEventListener('pointerup',()=>{press=0;lastPx=null});
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+rs();
 let T=0,last=performance.now();
 function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000);last=now;
  const lab=window.__lab||{};T+=dt*(reduced?.25:1)*(lab.effSpeed||1);
+ pvx*=.92;pvy*=.92;
  if(videoEl&&videoEl.readyState>=2)upload(videoEl);
+ // Gray-Scott iterations (more when visible)
+ gl.useProgram(rdPr);gl.viewport(0,0,RD,RD);
+ const iters=!rdSeeded?220:(val('react')>.001?12:2);
+ for(let i=0;i<iters;i++){gl.bindFramebuffer(gl.FRAMEBUFFER,rdFbo[rdCur]);
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,rdTex[1-rdCur]);
+  gl.uniform1i(gl.getUniformLocation(rdPr,'S'),0);
+  gl.uniform2f(gl.getUniformLocation(rdPr,'TX'),1/RD,1/RD);
+  gl.uniform1f(gl.getUniformLocation(rdPr,'SEED'),rdSeeded?0:1);
+  gl.uniform1f(gl.getUniformLocation(rdPr,'T'),T);
+  gl.drawArrays(gl.TRIANGLES,0,3);rdCur=1-rdCur;rdSeeded=true}
+ // main pass -> feedback FBO
+ gl.useProgram(pr);gl.viewport(0,0,c.width,c.height);
+ gl.bindFramebuffer(gl.FRAMEBUFFER,fbFbo[fbCur]);
+ gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);gl.uniform1i(U('TEX'),0);
+ gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,rdTex[rdCur]);gl.uniform1i(U('RDTEX'),1);
+ gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,fbTex[1-fbCur]);gl.uniform1i(U('PREV'),2);
  gl.uniform2f(U('R'),c.width,c.height);gl.uniform2f(U('P'),px,py);
+ gl.uniform2f(U('PV'),Math.max(-2,Math.min(2,pvx)),Math.max(-2,Math.min(2,pvy)));
+ gl.uniform1f(U('PRESS'),press);
  gl.uniform1f(U('T'),T);gl.uniform1f(U('HUE'),lab.effHue||1);gl.uniform1f(U('GLOW'),lab.effGlow||1);
  gl.uniform1f(U('BASS'),lab.bass||0);gl.uniform1f(U('BEAT'),lab.beat||0);gl.uniform1f(U('USE_TEX'),useTex);
- fx.forEach(k=>gl.uniform1f(U(k.toUpperCase()),+document.getElementById('fx_'+k).value));
- gl.drawArrays(gl.TRIANGLES,0,3)}
+ FX.forEach(([k])=>gl.uniform1f(U(k.toUpperCase()),val(k)));
+ gl.drawArrays(gl.TRIANGLES,0,3);
+ // blit to screen
+ gl.useProgram(blitPr);gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,c.width,c.height);
+ gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,fbTex[fbCur]);
+ gl.uniform1i(gl.getUniformLocation(blitPr,'S'),0);
+ gl.drawArrays(gl.TRIANGLES,0,3);
+ fbCur=1-fbCur}
 requestAnimationFrame(frame);
 </script></body></html>

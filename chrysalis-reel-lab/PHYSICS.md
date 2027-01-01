@@ -85,3 +85,40 @@ semi-implicit Euler substepped at ≤ 8 ms. The shader velocity channel
 - `ink-bloom-qa.html` — QA entry page for mode 3 (parent owns the real page/filename).
 - `controls.js` — shared deck; switcher label "Ink Bloom" (URL filename unchanged
   pending parent rename).
+
+## Shader Stack modifiers (25 layers)
+
+Each modifier is a normalized 0–1 uniform with `mix(original, modified, amt)`
+bypass at zero; presets/random/clear drive the same sliders. Touch
+(position/velocity/pressure) is a separate channel from audio reactivity
+(bass/beat touch glow/pulse only).
+
+- **Clockwork iris** — 7 concentric rings, alternating angular velocity
+  ωᵢ=(−1)ⁱ(ω₀+i·Δω), bevel shading from ring-boundary distance.
+- **Isometric extrusion** — 30° isometric lattice; tile height = luminance at
+  tile centre, uv sheared by −h, bevel from tile-edge distance.
+- **Louvre blinds** — slat tilt θ(t), uv.y sheared by tan θ × slat phase,
+  cos-profile shading.
+- **Voronoi fracture** — F1/F2 cellular noise; shards drift on hash vectors,
+  crack glow ∝ 1/(F2−F1).
+- **Slit-scan** — column at pointer x frozen, neighbours stretched by
+  exp(−|x−x₀|/λ) falloff.
+- **Polar tunnel** — log-polar map u=θ/2π, v=−log r (zoom = translation),
+  seam feathered at θ=±π.
+- **Sine ripple** — harmonic displacement + pointer ring wave
+  sin(kr−ωt)·e^(−r/λ).
+- **Pixel sort** — luminance-threshold melt with column-hash streak lengths.
+- **Reaction-diffusion** — true Gray–Scott in a ping-pong FBO:
+  ∂u/∂t=Dᵤ∇²u−uv²+F(1−u), ∂v/∂t=Dᵥ∇²v+uv²−(F+k)v;
+  Dᵤ=.85, Dᵥ=.42, F=.0545, k=.062 (coral), 9-point Laplacian, noise-seeded,
+  220-iteration pre-roll so the pattern is grown on arrival.
+- **Thermal erosion** — drip velocity ∝ luminance heat × column noise.
+- **Curl smoke** — divergence-free advection v=(∂ψ/∂y,−∂ψ/∂x), ψ=fbm;
+  pointer stir injects velocity.
+- **Caustics** — iterative light-web refraction pattern, luminance-weighted.
+- **Anamorphic flare** — horizontal bright-pass streak convolution,
+  1/(1+|x|) falloff.
+- **Sobel edge** — 3×3 gradient magnitude → neon contour.
+- **Bayer duotone** — 4×4 ordered-dither threshold, two-ink mapping.
+- **Chromatic feedback** — previous frame (ping-pong FBO) resampled at
+  scale .98, rotation .02 rad, per-channel radial offsets, decay .95.
