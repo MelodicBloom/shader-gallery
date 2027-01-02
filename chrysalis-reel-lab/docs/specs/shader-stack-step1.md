@@ -333,3 +333,74 @@ Environment: Playwright, Google Chrome, ANGLE SwiftShader. Viewports `390×844` 
 11. Owner 8-item rubric self-score, 0–2 each: (1) Benchmark fidelity, (2) Composition, (3) Palette, (4) Material, (5) Lighting, (6) Motion, (7) Typography/UI, (8) Performance. Pass `>= 14/16`, no zero on items 1–4.
 
 Artifacts: screenshots under `/opt/cursor/artifacts/` and copies referenced from the QA doc.
+
+---
+
+## Pass 2 — Independent QA repair
+
+- **Trigger:** independent QA of `d9f89da` on preview `dpl_D3SQpcUkGC3ND6XuUo34Qj5RoThU` (`measured` by that pass; SwiftShader, DPR 2, real 40-step mouse and touch drags). Step 1 did not pass.
+- **Status:** `READY_FOR_IMPLEMENTATION` for Pass 2. Spec updated before Pass 2 code.
+- **Approval boundary unchanged:** same branch, draft PR only, no merge, no production deploy, PRs #66/#67/#68 untouched.
+
+### P2.1 Preserve the Step 0 modifier vocabulary
+
+Step 0 `shader-stack.html` at `221e756` exposed 51 modifier entries and 22 presets (`observed`). Pass 1 shipped 9 layers and 8 presets and dropped voronoi, halftone, caustics, fluid memory dye, and the rest. That violates preserve-before-replace.
+
+Pass 2 ports **all 51** Step 0 modifiers into the typed registry, plus the restored Gray–Scott layer and Amber Lens material. The inspector does **not** show 51 sliders at once. Enabled layers appear in the stack; a grouped, searchable add-layer picker adds any catalog modifier. All 22 Step 0 presets return, plus Turing Coral, Amber Lens, and Clean Mandala. `index.html` copy must match the restored vocabulary.
+
+### P2.2 Color pipeline
+
+JPEG sources and the `#050310` ground are sRGB. Pass 1 treated them as linear, then `hdr-tonemap.js` encoded sRGB again, so Clean Mandala ground rendered about `(25,17,51)`.
+
+- Decode sRGB inputs to linear before compositing.
+- Working ground is linear `#050310`.
+- The single tonemap pass encodes sRGB once.
+- Clean Mandala / idle ground pixels must read `#050310` within a small tolerance, not a lifted purple.
+
+### P2.3 Material and source chroma
+
+- Remove the pastel wash and the global `.48–.90` multiplier that made the mandala a chalky printed disc.
+- Preserve ember-art chroma: deep purples and rich reds.
+- Sample artwork with mipmaps and a mild unsharp pass.
+- **Amber Lens:** height/normal from the mandala; view/normal Fresnel; Beer–Lambert thickness; thick `#A83319`, thin `#C7724E`; spectral fringe on grazing edges (T19). Fresnel must not be a screen-Y brightener.
+- **Glass Lens:** dispersive refraction and a view-based Fresnel rim (T09).
+- **Liquid Film:** mid-tone thin-film coat and prism split (T10), distinct from Turing Coral in value structure.
+- Nacre/thin-film hue lives in mid-tones (T07 / T10), not as a full-frame pastel.
+
+### P2.4 Feedback, saturation, luminance
+
+- Feedback Echo uses decaying, AGC-clamped accumulation. No `max()` blow-up. Every preset, including Feedback Echo and Kaleido Cathedral, stays luminance `18–70`.
+- Default / Turing Coral saturation target `.45–.60`, hard gate `.25–.65`.
+- Kaleido Cathedral luminance `<= 70`.
+
+### P2.5 Layout and sheet
+
+- Coarse-pointer / touch devices use the sheet.
+- Any viewport where a 292 px panel would exceed 25% of the screen uses the sheet.
+- Desktop panel is collapsible and starts collapsed when it would cover the hero.
+- No horizontal overflow; layer and source controls wrap without clipping.
+- `uiShare()` counts the title chip. Default and first detent, including the chip, stay `<= 25%`.
+- First detent shows compact useful controls, not a lone Close button and clipped thumbnails.
+- Full-detent drag handle is `>= 44 px` and reliably draggable.
+
+### P2.6 Edited state, snap, stir
+
+- Edited compares the full preset snapshot: scene params and layer params. Exposure changes mark Edited. Undo back to the preset clears Edited.
+- `shortEdge` stays internal and is not written into layer params.
+- Parameter writes clamp and snap to `step`. Touch scrub must not leave values such as `0.2103125`.
+- Pointer-down does not bypass the stack.
+- Stir is visible in every preset through the compositor: displacement / refraction push and dye or film-thickness response. Gray–Scott inject remains additional when that layer is on.
+
+### P2.7 Lifecycle, thumbnails, DPR
+
+- After context restore, do not `delete*` objects that belonged to the lost context.
+- Preset thumbnails are actual renders of each preset.
+- Adaptive DPR steps down on sustained `> 20 ms` frames and steps back up with hysteresis when frames recover.
+
+### P2.8 Hygiene and Pass 2 QA
+
+- `.gitattributes` marks `chrysalis-reel-lab/vendor/**` as `linguist-vendored`.
+- Committed QA JSON must not contain `/opt/cursor` paths.
+- QA screenshots stay small or live only as artifacts.
+
+Pass 2 QA runs at `390×844` and `780×1688`, DPR 2, touch emulation, real multi-step mouse and touch drags. Every preset must pass luminance `18–70`, saturation `.25–.65` (target `<= .60`), clip `< 1%`, UI `<= 25%` including the chip in default and first-detent states, and targets `>= 44 px`. Record per-preset chroma hue; presets differ by `>= 30°` or a clearly different material. Rubric self-score with honest reasoning. Software GL only; no phone FPS claim.
