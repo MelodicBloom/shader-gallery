@@ -21,29 +21,36 @@ p{position:fixed;left:22px;bottom:20px;margin:0;font:500 12px/1.55 system-ui;max
   canvas.style.pointerEvents = 'none';
   var fluid = FluidDye.mount(canvas, {
     palette: ['#f97316', '#1f7a45', '#f97316', '#2f9a58'],
-    splatRadius: 1.65,
-    splatForce: 6.8,
-    curl: 9.5,
-    dissipation: 0.09,
-    velocityDissipation: 0.07,
+    splatRadius: 0.84,
+    splatForce: 8.2,
+    curl: 16,
+    dissipation: 0.12,
+    velocityDissipation: 0.048,
     backdrop: 'dark',
     backdropColor: '#070a06',
     mandala: 'assets/mandala-ember.jpg',
-    mandalaAmount: 0.38,
-    dyeGain: 0.62,
-    pressureIters: 24,
-    simScale: 0.72,
+    mandalaAmount: 0.46,
+    dyeGain: 0.64,
+    pressureIters: 28,
+    simScale: 0.95,
     dyeScale: 1.0,
     sharp: true,
     maccormack: true,
-    seed: true,
+    advectScale: 1.28,
+    paintGain: 0.52,
+    seed: false,
     listenTarget: window
   });
   window.__inkFluid = fluid;
-  fluid.splat(0.42, 0.58, 0.22, 0.06, [0.976, 0.451, 0.086]);
-  fluid.splat(0.58, 0.46, -0.16, 0.10, [0.12, 0.48, 0.27]);
-  fluid.splat(0.50, 0.38, 0.08, -0.14, [0.976, 0.451, 0.086]);
-  fluid.splat(0.36, 0.42, 0.10, 0.12, [0.18, 0.55, 0.30]);
+  (function seedStir(){
+    var orange = [0.976, 0.451, 0.086], green = [0.12, 0.48, 0.27];
+    for (var i = 0; i < 16; i++) {
+      var t = i / 15;
+      var x = 0.36 + t * 0.28;
+      var y = 0.54 + Math.sin(t * 7.2) * 0.09;
+      fluid.splat(x, y, 0.22, Math.cos(t * 7.2) * 0.18, i % 2 ? green : orange);
+    }
+  })();
 
   /* glass bubbles — visual only; never writes window.__lab audio fields */
   var bc = document.getElementById('bubbles');

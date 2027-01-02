@@ -28,6 +28,8 @@ The canvas uses `pointer-events: none` so clicks pass through. `prefers-reduced-
 
 Operator split: splat → curl → vorticity confinement → divergence → Jacobi pressure → gradient subtract → advect velocity → advect dye.
 
+`advectScale` (optional) switches advection from the legacy texel-scaled step to a UV step so dye actually travels with the pointer. Ink Bloom and Solstice Fluid use MacCormack advection, a full-resolution dye buffer, and a clamped unsharp display so filaments stay crisp without halos. Highlight rolloff keeps dye off near-white.
+
 Half-float colour buffers when `EXT_color_buffer_float` is present; otherwise RGBA8. Context loss is handled with restore.
 
 Adaptive DPR starts at `min(devicePixelRatio, 2)`, steps down when frame time stays over 20 ms, floors at 0.75, and caps the drawing buffer near 2.2 megapixels.

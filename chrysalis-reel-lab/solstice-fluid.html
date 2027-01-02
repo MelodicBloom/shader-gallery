@@ -171,6 +171,9 @@ vec3 envCol(vec3 d){
 vec3 mandalaAt(vec2 uv){ /* her lotus mandala, blurred bars cropped (v .20-.80) */
  vec2 tco=vec2(.5+uv.x*.40,.5-uv.y*.30);
  return pow(texture(MANDALA,tco).rgb,vec3(1.35));}
+vec3 lotusScreen(vec2 uv){ /* one screen-space lotus so sky and liquid share a seam-free plate */
+ vec2 tco=clamp(uv*.5+.5,0.,1.);
+ return pow(texture(MANDALA,tco).rgb,vec3(1.22));}
 vec3 bgFluid(vec2 uv,float withTex){
  vec2 p=uv*1.9;
  vec2 w=vec2(fbm(p+vec2(T*.10,-T*.07)),fbm(p+vec2(4.7-T*.08,1.3+T*.06)));
@@ -320,9 +323,9 @@ vec3 sceneGrid(vec2 uv){
  vec3 up=cross(rgt,fwd);
  vec3 rd=normalize(rgt*uv.x+up*uv.y+fwd*1.65);
  vec3 sky=bgFluid(uv*1.05+vec2(0.,.25),1.)*1.05+MC3*exp(-abs(uv.y+.15)*3.)*.25;
- if(HAS_TEX>.5)sky=mix(sky,mandalaAt(vec2(uv.x*.66,uv.y*.42+.10))*1.85,.74); /* lotus stays readable across the old waterline */
- sky+=vec3(.91,.78,.48)*exp(-abs(uv.y-.02)*3.2)*.08; /* soft gold haze, no hard horizon */
- float water=smoothstep(.07,-.11,rd.y);
+ if(HAS_TEX>.5)sky=mix(sky,lotusScreen(uv)*1.55,.82); /* continuous lotus plate, no waterline crop */
+ sky+=vec3(.91,.78,.48)*exp(-abs(uv.y)*2.4)*.05;
+ float water=smoothstep(.16,-.18,rd.y);
  if(water<.002)return sky;
  float t=.1;vec3 p=ro;bool hit=false;
  for(int i=0;i<28;i++){
@@ -340,7 +343,7 @@ vec3 sceneGrid(vec2 uv){
  float hgt=heightAt(p.xz);
  vec3 base=mix(MC0*.4,matPal(.16+hgt*2.2+HUEP+fbm(p.xz*.6+T*.05)*.25),.9);
  base=mix(base,matTex(p.xz*.9),MPAR2.w*.40);
- if(HAS_TEX>.5)base=mix(base,mandalaAt(p.xz*.42)*1.55,.62); /* her mandala under the liquid */
+ if(HAS_TEX>.5)base=mix(base,lotusScreen(uv+n.xy*.035)*1.55,.78); /* same lotus plate, slight refraction */
  vec3 L=normalize(vec3(-.45,.8,.35));
  float dif=max(dot(n,L),0.)*.6+.28;
  float cosT=max(dot(-rd,n),0.);
@@ -365,7 +368,8 @@ vec3 sceneGrid(vec2 uv){
   if(hh>0.){float tt=-b-sqrt(hh);
    if(tt>0.&&tt<t){vec3 bn=normalize(ro+rd*tt-ctr);
     col=glassShade(col,rd,bn,uv,h1,.45);}}}
- col=mix(col,sky,1.-exp(-t*.10));
+ col=mix(col,sky,.18);
+ if(HAS_TEX>.5)col=mix(col,lotusScreen(uv)*1.45,.28);
  return mix(sky,col,water);}
 
 void main(){
@@ -379,17 +383,20 @@ void main(){
   float m1=mod(m0+1.,3.);
   vec3 b=m1<.5?sceneBubbles(uv):m1<1.5?sceneVortex(uv):sceneGrid(uv);
   col=mix(a,b,smoothstep(0.,1.,fr));}
- /* stirred pigment layer: concentration mixes over the scene, iridescent sheen on top */
+ /* stirred pigment: thin-film oil, lotus stays readable through the dye */
  vec4 dye=texture(DYE,gl_FragCoord.xy/R);
  float conc=clamp(dye.a,0.,1.);
- if(conc>.003){
-  vec3 sheen=thinFilm(.35+.65*conc,MPAR.y*(.5+conc));
-  vec3 chroma=dye.rgb/max(conc,.10);
-  vec3 oil=mix(chroma*.62, sheen, .38+.42*MPAR.z);
-  oil+=sheen*MPAR.z*conc*.35;
+ if(conc>.004){
+  float filmT=MPAR.y*(.38+1.55*conc)+70.*sin(conc*22.+T*.4);
+  vec3 film=thinFilm(.22+.78*conc,filmT);
+  vec3 chroma=dye.rgb/max(conc,.12);
+  chroma=chroma/(1.+chroma*1.15);
+  vec3 oil=mix(chroma*.32,film,.74+.18*MPAR.z);
+  oil*=.38+.62*film;
   float peak=max(oil.r,max(oil.g,oil.b));
-  oil*= (peak/(1.+peak*1.2))/max(peak,1e-4);
-  col=mix(col,min(oil,vec3(.72)),smoothstep(.015,.22,conc)*.82);}
+  oil*=(peak/(1.+peak*1.4))/max(peak,1e-4);
+  float veil=pow(smoothstep(.03,.16,conc),1.15)*(1.-.22*smoothstep(.58,.95,conc));
+  col=mix(col,min(oil,vec3(.58)),veil*.62);}
  col*=GLOW;
  col*=1.-.46*smoothstep(.65,1.45,length(uv));
  col=clamp(col*(2.51*col+.03)/(col*(2.43*col+.59)+.14),0.,1.); /* ACES */
@@ -451,14 +458,17 @@ function sceneFS(kind){
  vec3 col=`+body+`;
  vec4 dye=texture(DYE,gl_FragCoord.xy/R);
  float conc=clamp(dye.a,0.,1.);
- if(conc>.003){
-  vec3 sheen=thinFilm(.35+.65*conc,MPAR.y*(.5+conc));
-  vec3 chroma=dye.rgb/max(conc,.10);
-  vec3 oil=mix(chroma*.62, sheen, .38+.42*MPAR.z);
-  oil+=sheen*MPAR.z*conc*.35;
+ if(conc>.004){
+  float filmT=MPAR.y*(.38+1.55*conc)+70.*sin(conc*22.+T*.4);
+  vec3 film=thinFilm(.22+.78*conc,filmT);
+  vec3 chroma=dye.rgb/max(conc,.12);
+  chroma=chroma/(1.+chroma*1.15);
+  vec3 oil=mix(chroma*.32,film,.74+.18*MPAR.z);
+  oil*=.38+.62*film;
   float peak=max(oil.r,max(oil.g,oil.b));
-  oil*= (peak/(1.+peak*1.2))/max(peak,1e-4);
-  col=mix(col,min(oil,vec3(.72)),smoothstep(.015,.22,conc)*.82);}
+  oil*=(peak/(1.+peak*1.4))/max(peak,1e-4);
+  float veil=pow(smoothstep(.03,.16,conc),1.15)*(1.-.22*smoothstep(.58,.95,conc));
+  col=mix(col,min(oil,vec3(.58)),veil*.62);}
 `+grade+'}\n';}
 const sceneProg=[null,null,null];
 function useSceneProgram(kind){
@@ -496,13 +506,21 @@ function ensureFluid(){
  if(fluid||!gl||!window.FluidDye)return;
  fluid=FluidDye.mount(cv,{
   gl:gl, display:false, autoStart:false, autoPointer:false, pointerEventsNone:false,
-  resizeCanvas:false, seed:true,
+  resizeCanvas:false, seed:false,
   palette:['#e8c87a','#7c3aed','#22d3ee','#e879c6','#c94f8e','#0e9a92'],
-  splatRadius:1.8, splatForce:6.6, curl:8.8,
-  dissipation:0.055, velocityDissipation:0.065,
-  pressureIters:24, simScale:0.68, dyeScale:1.0,
-  sharp:true, maccormack:true
+  splatRadius:0.78, splatForce:8.0, curl:15.5,
+  dissipation:0.068, velocityDissipation:0.045,
+  pressureIters:28, simScale:0.92, dyeScale:1.0,
+  sharp:true, maccormack:true, advectScale:1.28, paintGain:0.46
  });
+ if(fluid&&!fluid._seeded){
+  fluid._seeded=true;
+  const cols=[[.91,.78,.48],[.49,.23,.93],[.13,.83,.93],[.91,.47,.78]];
+  for(let i=0;i<14;i++){
+   const t=i/13;
+   fluid.splat(.38+t*.24,.50+Math.sin(t*7.1)*.08,.20,Math.cos(t*7.1)*.16,cols[i%4]);
+  }
+ }
 }
 function clearDye(){if(fluid)fluid.clear();requestFrame();}
 document.getElementById('clearDye').onclick=clearDye;
