@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Chrysalis Recursive Geometry</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#070312;color:#f3efff;font-family:system-ui,-apple-system,Segoe UI,sans-serif;overflow:hidden}
+#stage{position:fixed;inset:0}
+canvas#view{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+header{position:absolute;top:0;left:0;right:0;padding:10px 14px 6px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;background:linear-gradient(#070312cc,transparent)}
+header h1{font-size:13px;white-space:nowrap;margin:0;letter-spacing:.14em;font-weight:650}
+header p{margin:2px 0 0;font-size:11px;color:#c9b8ff}
+#hud{font-size:11px;color:#c9b8ff;text-align:right;white-space:nowrap}
+#presets{position:absolute;top:58px;left:0;right:0;display:flex;gap:6px;padding:0 10px;overflow-x:auto;scrollbar-width:none}
+#presets::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;border:1px solid #ffffff33;background:#14092bd9;color:#f3efff;border-radius:999px;padding:7px 12px;font-size:12px}
+.chip.on{background:#7c3aed;border-color:#c4b5fd}
+#bar{position:absolute;left:0;right:0;bottom:0;background:#0d0620f2;border-top:1px solid #ffffff22;backdrop-filter:blur(10px);max-height:52dvh;display:flex;flex-direction:column}
+#tabs{display:flex;gap:4px;padding:8px 10px 0}
+#tabs button{flex:1;border:0;border-radius:10px 10px 0 0;background:#1b0f38;color:#c9b8ff;padding:9px 2px;font-size:12px;font-weight:600}
+#tabs button.on{background:#2a1660;color:#fff}
+#panel{overflow-y:auto;padding:10px 14px 16px;min-height:118px}
+.row{display:flex;align-items:center;gap:10px;margin:7px 0;font-size:12px}
+.row label{flex:0 0 118px;color:#d8ccff}
+.row output{flex:0 0 46px;text-align:right;font-variant-numeric:tabular-nums;color:#fff}
+input[type=range]{flex:1;accent-color:#a78bfa;height:28px;min-width:0}
+select,input[type=text]{flex:1;background:#1b0f38;color:#fff;border:1px solid #ffffff33;border-radius:8px;padding:8px;font-size:13px;min-width:0}
+.btn{border:1px solid #ffffff33;background:#241254;color:#fff;border-radius:10px;padding:9px 12px;font-size:12.5px;font-weight:600}
+.btn.on{background:#7c3aed}
+.btn:active{transform:scale(.97)}
+.btnrow{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.layer{display:flex;align-items:center;gap:6px;background:#180c36;border:1px solid #ffffff1f;border-radius:10px;padding:7px 8px;margin:6px 0;font-size:12.5px}
+.layer.sel{border-color:#a78bfa;background:#241254}
+.layer .nm{flex:1;text-align:left;background:none;border:0;color:#fff;font-size:12.5px;padding:4px 2px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.layer button{border:0;background:#ffffff14;color:#fff;border-radius:7px;padding:6px 8px;font-size:12px}
+.hint{font-size:11px;color:#a893e8;line-height:1.5}
+#toast{position:absolute;left:50%;bottom:calc(52dvh + 14px);transform:translateX(-50%);background:#241254ee;border:1px solid #a78bfa;color:#fff;padding:8px 14px;border-radius:999px;font-size:12px;opacity:0;transition:opacity .25s;pointer-events:none;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis}
+@media(min-width:900px){#bar{left:auto;width:400px;top:0;max-height:none;border-top:0;border-left:1px solid #ffffff22}#presets{right:410px}header{right:400px}}
+</style></head><body>
+<div id="stage">
+<canvas id="view"></canvas>
+<header><div><h1>CHRYSALIS · RECURSIVE GEOMETRY</h1><p>Drag rotate · pinch zoom</p></div>
+<div id="hud"></div></header>
+<div id="presets"></div>
+<div id="toast"></div>
+<div id="bar">
+<div id="tabs">
+<button data-tab="layers" class="on">Layers</button><button data-tab="form">Form</button>
+<button data-tab="motion">Motion</button><button data-tab="scene">Scene</button><button data-tab="export">Export</button>
+</div>
+<div id="panel"></div>
+</div></div>
+<script>
+'use strict';
+/* Chrysalis Recursive Geometry — original instrument.
+   Concept benchmark: recursive sacred-geometry studios (nest a form at the
+   vertices of its parent, level by level; layers; light tracing; spiral and
+   petal layers; parameter expressions; masks; vector/video export).
+   All code, scenes and design here are original; the artwork is Jennipher's. */
+const $=s=>document.querySelector(s);
+const PHI=(1+Math.sqrt(5))/2, TAU=Math.PI*2;
+const ART={hero:'assets/mandala-hero.jpg',crystal:'assets/mandala-crystal.jpg',
+  ember:'assets/mandala-ember.jpg',lotus:'assets/mandala-lotus.jpg'};
+const imgs={}; for(const k in ART){const im=new Image(); im.src=ART[k]; imgs[k]=im;}
+
+let uid=1;
+function layer(o){return Object.assign({id:uid++,name:'Layer',type:'polygon',visible:true,
+  points:8,depth:2,ratio:0.42,twist:22,radius:0.72,rotation:0,curve:0,
+  hue:272,hueSpread:38,sat:78,light:60,stroke:1.15,fill:0.045,glow:0.35,alpha:0.82,
+  blend:'lighter',rotSpeed:4,hueSpeed:3,pulse:0,mask:'none',art:'hero',
+  spiralArms:5,spiralGrowth:0.22,spiralTurns:2.6,petalWidth:0.42,petalCurl:0.35},o||{});}
+
+const PRESETS={
+ 'Chrysalis Bloom':{art:'hero',artAlpha:.22,mask:'none',layers:[
+   layer({name:'Petal recursion',type:'petals',points:12,depth:2,ratio:.40,twist:15,radius:.78,hue:318,hueSpread:46,fill:.06,rotSpeed:3}),
+   layer({name:'Dodecagon nest',points:12,depth:2,ratio:.38,twist:30,radius:.66,hue:258,hueSpread:40,rotSpeed:-5}),
+   layer({name:'Mandala points',type:'image',points:8,depth:1,ratio:.34,radius:.52,alpha:.55,rotSpeed:6,blend:'screen'}),
+   layer({name:'Golden spiral',type:'spiral',spiralArms:8,depth:1,ratio:.5,radius:.9,hue:44,sat:90,light:70,stroke:1.1,rotSpeed:2})]},
+ 'Flower Field':{art:'lotus',artAlpha:.26,mask:'circle',layers:[
+   layer({name:'Seed circles',points:6,depth:2,ratio:.5,twist:0,radius:.62,hue:190,hueSpread:60,fill:.05,stroke:1.2,rotSpeed:2}),
+   layer({name:'Petal ring',type:'petals',points:18,depth:1,ratio:.45,twist:10,radius:.88,hue:330,hueSpread:30,fill:.06,rotSpeed:-3}),
+   layer({name:'Hex nest',points:6,depth:3,ratio:.42,twist:30,radius:.5,hue:262,hueSpread:36,rotSpeed:5})]},
+ 'Ember Recursion':{art:'ember',artAlpha:.305,mask:'none',layers:[
+   layer({name:'Ember octagon',points:8,depth:3,ratio:.44,twist:22.5,radius:.8,hue:18,hueSpread:52,fill:.05,rotSpeed:6,hueSpeed:6}),
+   layer({name:'Flame petals',type:'petals',points:9,depth:2,ratio:.42,twist:-20,radius:.62,hue:338,hueSpread:40,fill:.06,rotSpeed:-8}),
+   layer({name:'Ember points',type:'image',art:'ember',points:6,depth:1,ratio:.3,radius:.46,alpha:.5,rotSpeed:9,blend:'screen'})]},
+ 'Crystal Lattice':{art:'crystal',artAlpha:.28,mask:'hex',layers:[
+   layer({name:'Triangle nest',points:3,depth:4,ratio:.5,twist:60,radius:.86,hue:205,hueSpread:44,fill:.06,rotSpeed:3}),
+   layer({name:'Hex lattice',points:6,depth:3,ratio:.46,twist:30,radius:.66,hue:272,hueSpread:30,rotSpeed:-4}),
+   layer({name:'Crystal spiral',type:'spiral',spiralArms:6,depth:1,ratio:.55,radius:.95,hue:180,sat:85,stroke:1,rotSpeed:5})]},
+ 'Golden Garden':{art:'lotus',artAlpha:.27,mask:'none',layers:[
+   layer({name:'Log spirals',type:'spiral',spiralArms:13,spiralGrowth:.18,spiralTurns:3.2,depth:1,radius:.92,hue:46,sat:88,light:68,rotSpeed:2.5}),
+   layer({name:'Fibonacci petals',type:'petals',points:13,depth:2,ratio:1/PHI,twist:137.5,radius:.7,hue:150,hueSpread:70,fill:.13,rotSpeed:-2}),
+   layer({name:'Pentagon nest',points:5,depth:3,ratio:1/PHI,twist:36,radius:.55,hue:288,hueSpread:34,rotSpeed:4})]},
+ 'Trace Temple':{art:'hero',artAlpha:.22,mask:'petal',trace:true,layers:[
+   layer({name:'Triskele arms',type:'spiral',spiralArms:3,spiralTurns:1.6,spiralGrowth:.3,depth:1,radius:.8,hue:258,hueSpread:50,stroke:2,rotSpeed:14,hueSpeed:10}),
+   layer({name:'Turning heptagon',points:7,depth:2,ratio:.45,twist:25,radius:.58,hue:318,hueSpread:44,rotSpeed:-18,hueSpeed:8}),
+   layer({name:'Still mandala',type:'image',points:1,depth:0,radius:.4,alpha:.8,rotSpeed:0,blend:'screen'})]},
+};
+
+const S={preset:'Chrysalis Bloom',layers:[],sel:0,art:'hero',artAlpha:.22,artSpin:1.5,
+  mask:'none',maskInvert:false,playing:true,trace:false,traceDecay:.055,traceAlpha:.16,
+  bpm:145,pulseAmt:.25,zoom:1,rot:0,time:0,bgHue:262,nodeCount:0};
+function loadPreset(name){const p=PRESETS[name]; if(!p)return;
+  S.preset=name; S.art=p.art; S.artAlpha=p.artAlpha; S.mask=p.mask||'none';
+  S.trace=!!p.trace; S.layers=p.layers.map(l=>layer(JSON.parse(JSON.stringify(l))));
+  S.sel=0; clearTrace(); buildPresets(); renderPanel();}
+const sel=()=>S.layers[Math.min(S.sel,S.layers.length-1)];
+
+/* ---------- safe expression evaluator (no eval) ----------
+   Grammar: numbers, i n t PHI PI, + - * / % ^ ( ), sin cos tan abs sqrt pow min max floor */
+function evalExpr(src,vars){
+  const toks=[]; let s=String(src).trim(); if(!s) throw new Error('empty');
+  const re=/\s*(?:(\d+\.?\d*(?:e[+-]?\d+)?)|([A-Za-z_][A-Za-z0-9_]*)|(.))/g; let m;
+  while((m=re.exec(s))){ if(m[1])toks.push({t:'num',v:+m[1]});
+    else if(m[2])toks.push({t:'id',v:m[2]}); else if('+-*/%^(),'.includes(m[3]))toks.push({t:m[3]});
+    else throw new Error('bad char '+m[3]); if(re.lastIndex>=s.length)break; }
+  let p=0; const peek=()=>toks[p], eat=t=>{if(peek()&&peek().t===t){p++;return true}return false};
+  const FNS={sin:Math.sin,cos:Math.cos,tan:Math.tan,abs:Math.abs,sqrt:Math.sqrt,
+    floor:Math.floor,ceil:Math.ceil,round:Math.round,exp:Math.exp,log:Math.log,
+    pow:Math.pow,min:Math.min,max:Math.max};
+  const CONST={PHI,PI:Math.PI,TAU,i:vars.i,n:vars.n,t:vars.t};
+  function expr(){let v=term(); while(peek()&&(peek().t==='+'||peek().t==='-')){const op=toks[p++].t;
+    const r=term(); v=op==='+'?v+r:v-r;} return v;}
+  function term(){let v=pow(); while(peek()&&(peek().t==='*'||peek().t==='/'||peek().t==='%')){
+    const op=toks[p++].t,r=pow(); v=op==='*'?v*r:op==='/'?v/r:v%r;} return v;}
+  function pow(){let v=unary(); if(eat('^'))v=Math.pow(v,pow()); return v;}
+  function unary(){if(eat('-'))return -unary(); if(eat('+'))return unary(); return atom();}
+  function atom(){const tk=toks[p++]; if(!tk)throw new Error('unexpected end');
+    if(tk.t==='num')return tk.v;
+    if(tk.t==='('){const v=expr(); if(!eat(')'))throw new Error('missing )'); return v;}
+    if(tk.t==='id'){ if(eat('(')){const args=[expr()]; while(eat(','))args.push(expr());
+        if(!eat(')'))throw new Error('missing )');
+        if(!FNS[tk.v])throw new Error('unknown fn '+tk.v); return FNS[tk.v](...args);}
+      if(tk.v in CONST)return CONST[tk.v]; throw new Error('unknown '+tk.v);}
+    throw new Error('unexpected '+tk.t);}
+  const v=expr(); if(p<toks.length)throw new Error('trailing input');
+  if(!isFinite(v))throw new Error('not finite'); return v;
+}
+
+/* ---------- geometry ----------
+   A node = one form. Children nest at the parent's vertices, scaled by
+   ratio, rotated by twist — exponential growth, capped and counted. */
+function vertices(cx,cy,r,rot,n){const pts=[];
+  for(let k=0;k<n;k++){const a=rot+k/n*TAU-Math.PI/2;
+    pts.push([cx+Math.cos(a)*r,cy+Math.sin(a)*r]);} return pts;}
+function shapePath(ctx,L,cx,cy,r,rot){
+  ctx.beginPath();
+  if(L.type==='spiral'){ /* arms drawn separately */ return; }
+  if(L.points<=1){ctx.arc(cx,cy,r,0,TAU);return;}
+  const pts=vertices(cx,cy,r,rot,L.points);
+  if(L.type==='petals'){
+    for(let k=0;k<L.points;k++){const a=rot+k/L.points*TAU-Math.PI/2;
+      const tipx=cx+Math.cos(a)*r,tipy=cy+Math.sin(a)*r;
+      const px=Math.cos(a+Math.PI/2),py=Math.sin(a+Math.PI/2);
+      const w=r*L.petalWidth, curl=r*L.petalCurl;
+      const bx=cx+Math.cos(a)*r*.18,by=cy+Math.sin(a)*r*.18;
+      ctx.moveTo(bx,by);
+      ctx.bezierCurveTo(bx+px*w+Math.cos(a)*curl,by+py*w+Math.sin(a)*curl,
+        tipx+px*w*.35,tipy+py*w*.35,tipx,tipy);
+      ctx.bezierCurveTo(tipx-px*w*.35,tipy-py*w*.35,
+        bx-px*w+Math.cos(a)*curl,by-py*w+Math.sin(a)*curl,bx,by);}
+    return;}
+  pts.forEach((pt,k)=>{ if(k===0)ctx.moveTo(pt[0],pt[1]);
+    else if(L.curve>0){const prev=pts[k-1];
+      const mx=(prev[0]+pt[0])/2+(cx-(prev[0]+pt[0])/2)*L.curve;
+      const my=(prev[1]+pt[1])/2+(cy-(prev[1]+pt[1])/2)*L.curve;
+      ctx.quadraticCurveTo(mx,my,pt[0],pt[1]);}
+    else ctx.lineTo(pt[0],pt[1]);});
+  ctx.closePath();
+  if(L.points>=3){ /* inner circle — compass heart of the form */
+    ctx.moveTo(cx+r*.382,cy); ctx.arc(cx,cy,r*.382,0,TAU); }
+}
+function spiralPath(ctx,L,cx,cy,r,rot,arm){
+  ctx.beginPath(); const steps=90, a0=rot+arm/L.spiralArms*TAU;
+  for(let k=0;k<=steps;k++){const f=k/steps, a=a0+f*L.spiralTurns*TAU;
+    const rr=r*Math.pow(Math.max(.02,1-L.spiralGrowth*2.2), (1-f)*3)* (0.12+0.88*f);
+    const x=cx+Math.cos(a)*rr, y=cy+Math.sin(a)*rr;
+    k?ctx.lineTo(x,y):ctx.moveTo(x,y);}
+}
+const NODE_CAP=16000;
+function drawLayer(ctx,L,cx,cy,R,t,scale){
+  const rot=L.rotation*Math.PI/180 + t*L.rotSpeed*Math.PI/180;
+  const pulse=1+L.pulse*Math.sin(t*S.bpm/60*TAU);
+  const r0=R*L.radius*pulse;
+  ctx.save(); ctx.globalCompositeOperation=L.blend; ctx.globalAlpha=L.alpha;
+  const walk=(x,y,r,rt,d)=>{
+    if(S.nodeCount++>NODE_CAP||r<0.6)return;
+    const hue=(L.hue+L.hueSpread*d+t*L.hueSpeed)%360;
+    ctx.globalAlpha=L.alpha*Math.pow(.7,d);
+    const col=`hsl(${hue} ${L.sat}% ${L.light}%)`;
+    if(L.type==='image'){
+      const im=imgs[L.art];
+      if(im&&im.complete&&im.naturalWidth){ctx.save();
+        ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.clip();
+        ctx.translate(x,y);ctx.rotate(rt);
+        ctx.drawImage(im,-r,-r,r*2,r*2);ctx.restore();
+        ctx.strokeStyle=col;ctx.lineWidth=Math.max(.6,L.stroke*scale);
+        ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.stroke();}
+    }else if(L.type==='spiral'){
+      ctx.strokeStyle=col;ctx.lineWidth=Math.max(.5,L.stroke*scale*(1-d*.18));
+      ctx.shadowColor=col;ctx.shadowBlur=d<2?L.glow*7*scale:0;
+      for(let a=0;a<L.spiralArms;a++){spiralPath(ctx,L,x,y,r,rt,a);ctx.stroke();}
+      ctx.shadowBlur=0;
+    }else{
+      shapePath(ctx,L,x,y,r,rt);
+      if(L.fill>0){ctx.fillStyle=`hsla(${hue} ${L.sat}% ${L.light}% / ${L.fill})`;ctx.fill();}
+      ctx.strokeStyle=col;ctx.lineWidth=Math.max(.5,L.stroke*scale*(1-d*.15));
+      ctx.shadowColor=col;ctx.shadowBlur=d<2?L.glow*6*scale:0;ctx.stroke();ctx.shadowBlur=0;
+    }
+    if(d>=L.depth)return;
+    const n=L.type==='spiral'?L.spiralArms:Math.max(1,L.points);
+    const pts=vertices(x,y,r,rt,n);
+    for(const pt of pts) walk(pt[0],pt[1],r*L.ratio,rt+L.twist*Math.PI/180,d+1);
+  };
+  walk(cx,cy,r0,rot,0);
+  ctx.restore();
+}
+function maskPath(ctx,kind,cx,cy,R,rot){
+  ctx.beginPath();
+  if(kind==='circle')ctx.arc(cx,cy,R*.94,0,TAU);
+  else if(kind==='hex'||kind==='triangle'){
+    const n=kind==='hex'?6:3, pts=vertices(cx,cy,R*.96,rot,n);
+    pts.forEach((p,k)=>k?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();}
+  else if(kind==='petal'){const tmp=layer({type:'petals',points:12,petalWidth:.5,petalCurl:.2});
+    shapePath(ctx,tmp,cx,cy,R*.98,rot);}
+}
+function drawScene(ctx,w,h,t,forExport){
+  const barH=forExport?0:document.querySelector('#bar').offsetHeight;
+  const cx=w/2,cy=forExport?h/2:Math.max(150,(h-barH)/2+34),
+  R=(forExport?Math.min(w,h):Math.min(w,h-barH))*.37*S.zoom;
+  S.nodeCount=0;
+  const g=ctx.createRadialGradient(cx,cy,0,cx,cy,Math.max(w,h)*.72);
+  g.addColorStop(0,`hsl(${S.bgHue} 62% 13%)`);g.addColorStop(.55,`hsl(${S.bgHue} 58% 7%)`);
+  g.addColorStop(1,'#030109');ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+  if(S.art!=='none'&&S.artAlpha>0){const im=imgs[S.art];
+    if(im&&im.complete&&im.naturalWidth){ctx.save();
+      ctx.globalAlpha=S.artAlpha;ctx.globalCompositeOperation='screen';
+      const r=R*1.02;ctx.beginPath();ctx.arc(cx,cy,r,0,TAU);ctx.clip();
+      ctx.translate(cx,cy);ctx.rotate(S.rot+t*S.artSpin*Math.PI/180);
+      ctx.drawImage(im,-r,-r,r*2,r*2);ctx.restore();}}
+  ctx.save();ctx.translate(cx,cy);ctx.rotate(S.rot);ctx.translate(-cx,-cy);
+  if(S.mask!=='none'){maskPath(ctx,S.mask,cx,cy,R,0);
+    if(S.maskInvert){ctx.rect(0,0,w,h);} ctx.clip(S.maskInvert?'evenodd':'nonzero');}
+  let clipDepth=0;
+  for(const L of S.layers){ if(!L.visible)continue;
+    if(L.mask==='clip'||L.mask==='hole'){
+      ctx.save();clipDepth++;
+      const rot=L.rotation*Math.PI/180+t*L.rotSpeed*Math.PI/180;
+      shapePath(ctx,L.type==='spiral'?Object.assign({},L,{type:'polygon',points:L.spiralArms}):L,
+        cx,cy,R*L.radius,rot);
+      if(L.mask==='hole')ctx.rect(0,0,w,h);
+      ctx.clip(L.mask==='hole'?'evenodd':'nonzero'); continue;}
+    drawLayer(ctx,L,cx,cy,R,t,Math.min(w,h)/700);
+  }
+  while(clipDepth-->0)ctx.restore();
+  ctx.restore();
+  if(S.pulseAmt>0){const ph=(t*S.bpm/60)%1, a=S.pulseAmt*Math.pow(1-ph,2)*.16;
+    ctx.fillStyle=`hsla(${(S.bgHue+60)%360} 90% 70% / ${a})`;ctx.fillRect(0,0,w,h);}
+  return S.nodeCount;
+}
+
+/* ---------- stage, trace, loop ---------- */
+const view=$('#view'), vctx=view.getContext('2d');
+const traceC=document.createElement('canvas'), tctx=traceC.getContext('2d');
+let W=0,H=0,DPR=1;
+function resize(){DPR=Math.min(devicePixelRatio||1,2);
+  W=innerWidth;H=innerHeight;
+  view.width=W*DPR;view.height=H*DPR;
+  const old=document.createElement('canvas');old.width=traceC.width;old.height=traceC.height;
+  if(old.width)old.getContext('2d').drawImage(traceC,0,0);
+  traceC.width=W*DPR;traceC.height=H*DPR;
+  if(old.width)tctx.drawImage(old,0,0,traceC.width,traceC.height);}
+addEventListener('resize',resize);resize();
+function clearTrace(){tctx.save();tctx.setTransform(1,0,0,1,0,0);
+  tctx.clearRect(0,0,traceC.width,traceC.height);tctx.restore();}
+let last=performance.now(),fpsE=60;
+function frame(now){requestAnimationFrame(frame);
+  const dt=Math.min(.1,(now-last)/1000);last=now;
+  if(dt>0)fpsE=fpsE*.92+(1/Math.max(dt,.001))*.08;
+  if(S.playing)S.time+=dt;
+  vctx.setTransform(DPR,0,0,DPR,0,0);
+  drawScene(vctx,W,H,S.time,false);
+  if(S.trace&&S.playing){
+    tctx.save();tctx.globalCompositeOperation='destination-out';
+    tctx.fillStyle=`rgba(0,0,0,${S.traceDecay})`;
+    tctx.fillRect(0,0,traceC.width,traceC.height);tctx.restore();
+    tctx.save();tctx.globalAlpha=S.traceAlpha;
+    tctx.globalCompositeOperation='lighter';
+    tctx.drawImage(view,0,0);tctx.restore();
+    vctx.save();vctx.setTransform(1,0,0,1,0,0);
+    vctx.globalCompositeOperation='lighter';
+    vctx.drawImage(traceC,0,0);vctx.restore();
+  }
+  $('#hud').textContent=`${S.nodeCount.toLocaleString()} nodes · ${Math.round(fpsE)} fps`;
+}
+requestAnimationFrame(frame);
+
+/* drag rotate + pinch zoom */
+const ptrs=new Map();let pinch0=0,zoom0=1,lastAng=0;
+view.addEventListener('pointerdown',e=>{view.setPointerCapture(e.pointerId);
+  ptrs.set(e.pointerId,[e.clientX,e.clientY]);
+  lastAng=Math.atan2(e.clientY-((H-$('#bar').offsetHeight)/2+34),e.clientX-W/2);
+  if(ptrs.size===2){const p=[...ptrs.values()];
+    pinch0=Math.hypot(p[0][0]-p[1][0],p[0][1]-p[1][1]);zoom0=S.zoom;}});
+view.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId))return;
+  ptrs.set(e.pointerId,[e.clientX,e.clientY]);
+  if(ptrs.size===1){const a=Math.atan2(e.clientY-((H-$('#bar').offsetHeight)/2+34),e.clientX-W/2);
+    let d=a-lastAng; if(d>Math.PI)d-=TAU; if(d<-Math.PI)d+=TAU;
+    S.rot+=d; lastAng=a;}
+  else if(ptrs.size===2){const p=[...ptrs.values()];
+    const d=Math.hypot(p[0][0]-p[1][0],p[0][1]-p[1][1]);
+    if(pinch0>0)S.zoom=Math.max(.35,Math.min(3,zoom0*d/pinch0));}});
+const endPtr=e=>ptrs.delete(e.pointerId);
+view.addEventListener('pointerup',endPtr);view.addEventListener('pointercancel',endPtr);
+view.addEventListener('wheel',e=>{e.preventDefault();
+  S.zoom=Math.max(.35,Math.min(3,S.zoom*(e.deltaY<0?1.08:.93)));},{passive:false});
+
+/* ---------- UI ---------- */
+let toastT;function toast(msg){const el=$('#toast');el.textContent=msg;el.style.opacity=1;
+  clearTimeout(toastT);toastT=setTimeout(()=>el.style.opacity=0,2600);}
+function buildPresets(){$('#presets').innerHTML=Object.keys(PRESETS).map(n=>
+  `<button class="chip ${n===S.preset?'on':''}" data-preset="${n}">${n}</button>`).join('');
+  document.querySelectorAll('[data-preset]').forEach(b=>b.onclick=()=>{loadPreset(b.dataset.preset);
+    toast(b.dataset.preset);});}
+let tab='layers';
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{
+  tab=b.dataset.tab;document.querySelectorAll('#tabs button').forEach(x=>
+  x.classList.toggle('on',x===b));renderPanel();});
+const fmt=(v,d=2)=>(+v).toFixed(d).replace(/\.?0+$/,'')||'0';
+function slider(label,get,set,min,max,step,unit=''){
+  return `<div class="row"><label>${label}</label>
+   <input type="range" min="${min}" max="${max}" step="${step}" value="${get()}"
+     data-bind="${label}"><output>${fmt(get())}${unit}</output></div>`;}
+function bindSliders(map){document.querySelectorAll('[data-bind]').forEach(inp=>{
+  const fn=map[inp.dataset.bind]; if(!fn)return;
+  inp.oninput=()=>{fn(+inp.value);
+    inp.nextElementSibling.textContent=fmt(+inp.value)+(inp.dataset.unit||'');};});}
+function renderPanel(){const P=$('#panel'),L=sel();
+  if(tab==='layers'){
+    P.innerHTML=S.layers.map((l,i)=>`<div class="layer ${i===S.sel?'sel':''}">
+      <button data-act="eye" data-i="${i}">${l.visible?'👁':'—'}</button>
+      <button class="nm" data-act="sel" data-i="${i}">${l.name} · ${l.type} · d${l.depth}</button>
+      <button data-act="up" data-i="${i}">↑</button><button data-act="down" data-i="${i}">↓</button>
+      <button data-act="dup" data-i="${i}">⧉</button><button data-act="del" data-i="${i}">✕</button></div>`).join('')
+    +`<div class="btnrow">
+      <button class="btn" data-add="polygon">+ Polygon</button>
+      <button class="btn" data-add="petals">+ Petals</button>
+      <button class="btn" data-add="spiral">+ Spiral</button>
+      <button class="btn" data-add="image">+ Her art points</button></div>
+      <p class="hint">Layers stack bottom→top. A layer set to mask (Form tab) clips or cuts a hole in everything above it. Recursion nests each form at its parent's vertices — depth 3 on 8 points is 512 forms.</p>`;
+    P.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>{const i=+b.dataset.i;
+      if(b.dataset.act==='sel')S.sel=i;
+      if(b.dataset.act==='eye')S.layers[i].visible=!S.layers[i].visible;
+      if(b.dataset.act==='up'&&i<S.layers.length-1)[S.layers[i],S.layers[i+1]]=[S.layers[i+1],S.layers[i]],S.sel=i+1;
+      if(b.dataset.act==='down'&&i>0)[S.layers[i],S.layers[i-1]]=[S.layers[i-1],S.layers[i]],S.sel=i-1;
+      if(b.dataset.act==='dup'){const c=layer(JSON.parse(JSON.stringify(S.layers[i])));
+        c.name+=' copy';S.layers.splice(i+1,0,c);S.sel=i+1;}
+      if(b.dataset.act==='del'&&S.layers.length>1){S.layers.splice(i,1);
+        S.sel=Math.max(0,Math.min(S.sel,S.layers.length-1));}
+      renderPanel();});
+    P.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{
+      const t=b.dataset.add;
+      S.layers.push(layer({name:t==='image'?'Her art points':t[0].toUpperCase()+t.slice(1),
+        type:t,hue:Math.floor(Math.random()*360)}));
+      S.sel=S.layers.length-1;renderPanel();toast('Layer added');});
+  }
+  else if(tab==='form'&&L){
+    P.innerHTML=`<div class="row"><label>Layer</label><input type="text" id="lname" value="${L.name}"></div>
+    <div class="row"><label>Type</label><select id="ltype">
+      ${['polygon','petals','spiral','image'].map(t=>`<option ${t===L.type?'selected':''}>${t}</option>`).join('')}</select></div>`
+    +slider('Points',()=>L.points,v=>L.points=Math.round(v),1,24,1)
+    +slider('Recursion depth',()=>L.depth,v=>L.depth=Math.round(v),0,4,1)
+    +slider('Child ratio',()=>L.ratio,v=>L.ratio=v,.08,.85,.01)
+    +slider('Twist °',()=>L.twist,v=>L.twist=v,-180,180,.5)
+    +slider('Radius',()=>L.radius,v=>L.radius=v,.1,1.15,.01)
+    +slider('Rotation °',()=>L.rotation,v=>L.rotation=v,-180,180,1)
+    +slider('Edge curve',()=>L.curve,v=>L.curve=v,-.6,.9,.02)
+    +(L.type==='spiral'?slider('Spiral arms',()=>L.spiralArms,v=>L.spiralArms=Math.round(v),1,21,1)
+      +slider('Spiral turns',()=>L.spiralTurns,v=>L.spiralTurns=v,.4,5,.05)
+      +slider('Spiral growth',()=>L.spiralGrowth,v=>L.spiralGrowth=v,.02,.5,.01):'')
+    +(L.type==='petals'?slider('Petal width',()=>L.petalWidth,v=>L.petalWidth=v,.08,.9,.01)
+      +slider('Petal curl',()=>L.petalCurl,v=>L.petalCurl=v,-.6,.9,.01):'')
+    +(L.type==='image'?`<div class="row"><label>Artwork</label><select id="lart">
+      ${Object.keys(ART).map(k=>`<option ${k===L.art?'selected':''}>${k}</option>`).join('')}</select></div>`:'')
+    +slider('Hue',()=>L.hue,v=>L.hue=v,0,360,1)
+    +slider('Hue / depth',()=>L.hueSpread,v=>L.hueSpread=v,-90,90,1)
+    +slider('Saturation',()=>L.sat,v=>L.sat=v,0,100,1)
+    +slider('Lightness',()=>L.light,v=>L.light=v,15,90,1)
+    +slider('Stroke',()=>L.stroke,v=>L.stroke=v,.3,5,.1)
+    +slider('Fill',()=>L.fill,v=>L.fill=v,0,.7,.01)
+    +slider('Glow',()=>L.glow,v=>L.glow=v,0,1.6,.02)
+    +slider('Opacity',()=>L.alpha,v=>L.alpha=v,.05,1,.01)
+    +`<div class="row"><label>Blend</label><select id="lblend">
+      ${['lighter','screen','source-over','multiply','overlay','difference'].map(t=>
+        `<option ${t===L.blend?'selected':''}>${t}</option>`).join('')}</select></div>
+     <div class="row"><label>Mask above</label><select id="lmask">
+      ${[['none','none'],['clip','clip to this shape'],['hole','cut hole of this shape']].map(([v,t])=>
+        `<option value="${v}" ${v===L.mask?'selected':''}>${t}</option>`).join('')}</select></div>`;
+    bindSliders({'Points':v=>L.points=Math.round(v),'Recursion depth':v=>L.depth=Math.round(v),
+      'Child ratio':v=>L.ratio=v,'Twist °':v=>L.twist=v,'Radius':v=>L.radius=v,
+      'Rotation °':v=>L.rotation=v,'Edge curve':v=>L.curve=v,
+      'Spiral arms':v=>L.spiralArms=Math.round(v),'Spiral turns':v=>L.spiralTurns=v,
+      'Spiral growth':v=>L.spiralGrowth=v,'Petal width':v=>L.petalWidth=v,
+      'Petal curl':v=>L.petalCurl=v,'Hue':v=>L.hue=v,'Hue / depth':v=>L.hueSpread=v,
+      'Saturation':v=>L.sat=v,'Lightness':v=>L.light=v,'Stroke':v=>L.stroke=v,
+      'Fill':v=>L.fill=v,'Glow':v=>L.glow=v,'Opacity':v=>L.alpha=v});
+    $('#lname').oninput=e=>L.name=e.target.value;
+    $('#ltype').onchange=e=>{L.type=e.target.value;renderPanel();};
+    $('#lblend').onchange=e=>L.blend=e.target.value;
+    $('#lmask').onchange=e=>{L.mask=e.target.value;toast('Mask: '+L.mask);};
+    const la=$('#lart'); if(la)la.onchange=e=>L.art=e.target.value;
+  }
+  else if(tab==='motion'&&L){
+    P.innerHTML=`<div class="btnrow">
+      <button class="btn ${S.playing?'on':''}" id="play">${S.playing?'⏸ Pause':'▶ Play'}</button>
+      <button class="btn ${S.trace?'on':''}" id="trace">✦ Trace ${S.trace?'on':'off'}</button>
+      <button class="btn" id="cleartrace">Clear trace</button></div>`
+    +slider('Rotate °/s',()=>L.rotSpeed,v=>L.rotSpeed=v,-40,40,.5)
+    +slider('Hue °/s',()=>L.hueSpeed,v=>L.hueSpeed=v,-40,40,.5)
+    +slider('Beat pulse',()=>L.pulse,v=>L.pulse=v,0,.35,.01)
+    +slider('Trace decay',()=>S.traceDecay,v=>S.traceDecay=v,.002,.25,.001)
+    +slider('Trace strength',()=>S.traceAlpha,v=>S.traceAlpha=v,.05,1,.01)
+    +slider('BPM',()=>S.bpm,v=>S.bpm=v,60,190,1)
+    +slider('Scene pulse',()=>S.pulseAmt,v=>S.pulseAmt=v,0,1,.01)
+    +`<p class="hint">Trace accumulates every frame — moving forms draw luminous interference of their own. Lower decay = longer memory. Selected layer: <b>${L.name}</b>.</p>`;
+    bindSliders({'Rotate °/s':v=>L.rotSpeed=v,'Hue °/s':v=>L.hueSpeed=v,
+      'Beat pulse':v=>L.pulse=v,'Trace decay':v=>S.traceDecay=v,
+      'Trace strength':v=>S.traceAlpha=v,'BPM':v=>S.bpm=v,'Scene pulse':v=>S.pulseAmt=v});
+    $('#play').onclick=()=>{S.playing=!S.playing;renderPanel();};
+    $('#trace').onclick=()=>{S.trace=!S.trace;if(S.trace)clearTrace();renderPanel();
+      toast('Trace '+(S.trace?'on — motion will accumulate':'off'));};
+    $('#cleartrace').onclick=()=>{clearTrace();toast('Trace cleared');};
+  }
+  else if(tab==='scene'){
+    P.innerHTML=`<div class="row"><label>Her artwork</label><select id="sart">
+      ${['none',...Object.keys(ART)].map(k=>`<option ${k===S.art?'selected':''}>${k}</option>`).join('')}</select></div>`
+    +slider('Art opacity',()=>S.artAlpha,v=>S.artAlpha=v,0,1,.01)
+    +slider('Art spin °/s',()=>S.artSpin,v=>S.artSpin=v,-12,12,.1)
+    +slider('Background hue',()=>S.bgHue,v=>S.bgHue=v,0,360,1)
+    +slider('Zoom',()=>S.zoom,v=>S.zoom=v,.35,3,.01)
+    +`<div class="row"><label>Scene mask</label><select id="smask">
+      ${['none','circle','hex','triangle','petal'].map(k=>
+        `<option ${k===S.mask?'selected':''}>${k}</option>`).join('')}</select></div>
+     <div class="btnrow"><button class="btn ${S.maskInvert?'on':''}" id="minv">Invert mask</button>
+     <button class="btn" id="resetview">Reset view</button></div>
+     <div class="row"><label>Expression →</label><select id="exprparam">
+       ${['rotation','ratio','twist','hue','radius','rotSpeed'].map(k=>`<option>${k}</option>`).join('')}</select></div>
+     <div class="row"><label>Formula</label><input type="text" id="expr" value="i*360/n"
+       autocapitalize="off" autocomplete="off" spellcheck="false"></div>
+     <div class="btnrow"><button class="btn" id="applyexpr">Apply to all layers</button></div>
+     <p class="hint">Expressions use i (layer index), n (layer count), t (seconds), PHI, PI, sin cos pow sqrt min max. Try <b>pow(1/PHI,i)</b> for ratio, <b>i*137.5</b> for rotation, <b>sin(i)*40</b> for twist. Safe parser — no eval.</p>
+     <div id="exprvals" class="hint"></div>`;
+    bindSliders({'Art opacity':v=>S.artAlpha=v,'Art spin °/s':v=>S.artSpin=v,
+      'Background hue':v=>S.bgHue=v,'Zoom':v=>S.zoom=v});
+    $('#sart').onchange=e=>S.art=e.target.value;
+    $('#smask').onchange=e=>S.mask=e.target.value;
+    $('#minv').onclick=()=>{S.maskInvert=!S.maskInvert;renderPanel();};
+    $('#resetview').onclick=()=>{S.rot=0;S.zoom=1;renderPanel();};
+    const preview=()=>{try{const vals=S.layers.map((l,i)=>
+        fmt(evalExpr($('#expr').value,{i,n:S.layers.length,t:S.time}),3));
+        $('#exprvals').textContent='Values: '+vals.join(' · ');}
+      catch(err){$('#exprvals').textContent='⚠ '+err.message;}};
+    $('#expr').oninput=preview;preview();
+    $('#applyexpr').onclick=()=>{const param=$('#exprparam').value;
+      try{const vals=S.layers.map((l,i)=>evalExpr($('#expr').value,
+          {i,n:S.layers.length,t:S.time}));
+        S.layers.forEach((l,i)=>l[param]=vals[i]);
+        toast(`${param} ← ${vals.map(v=>fmt(v,2)).join(', ')}`);renderPanel();}
+      catch(err){toast('Expression error: '+err.message);}};
+  }
+  else if(tab==='export'){
+    P.innerHTML=`<div class="btnrow">
+      <button class="btn" id="exsvg">⬇ SVG vector</button>
+      <button class="btn" id="expng">⬇ PNG 2048</button>
+      <button class="btn" id="exvid">⏺ Video 8s WebM</button></div>
+     <div class="btnrow"><button class="btn" id="exjson">⬇ Scene JSON</button>
+      <button class="btn" id="imjson">⬆ Import JSON</button>
+      <input type="file" id="jsonfile" accept=".json,application/json" hidden></div>
+     <p class="hint">SVG keeps every recursive form as an editable path (her artwork embedded). PNG renders at 2048². Video records the live canvas including trace. Scene JSON saves all layers to remix later.</p>
+     <div id="exstatus" class="hint"></div>`;
+    $('#exsvg').onclick=exportSVG;$('#expng').onclick=exportPNG;
+    $('#exvid').onclick=exportVideo;$('#exjson').onclick=exportJSON;
+    $('#imjson').onclick=()=>$('#jsonfile').click();
+    $('#jsonfile').onchange=importJSON;
+  }
+}
+
+/* ---------- export ---------- */
+function download(blob,name){const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);a.download=name;a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);}
+const _artCache={};
+function artDataURL(key,size){const ck=key+size;if(_artCache[ck])return _artCache[ck];
+  const im=imgs[key];if(!im||!im.naturalWidth)return null;
+  const c=document.createElement('canvas');c.width=c.height=size;
+  c.getContext('2d').drawImage(im,0,0,size,size);return _artCache[ck]=c.toDataURL('image/jpeg',.82);}
+function svgLayer(L,cx,cy,R,t){
+  const rot=L.rotation*Math.PI/180+t*L.rotSpeed*Math.PI/180, out=[];
+  let count=0;
+  const pathFor=(x,y,r,rt)=>{
+    if(L.type==='spiral'){let d='';
+      for(let a=0;a<L.spiralArms;a++){const a0=rt+a/L.spiralArms*TAU;
+        for(let k=0;k<=60;k++){const f=k/60,ang=a0+f*L.spiralTurns*TAU;
+          const rr=r*Math.pow(Math.max(.02,1-L.spiralGrowth*2.2),(1-f)*3)*(.12+.88*f);
+          d+=(k?'L':'M')+(x+Math.cos(ang)*rr).toFixed(1)+' '+(y+Math.sin(ang)*rr).toFixed(1);}}
+      return d;}
+    if(L.points<=1)return `M${x-r} ${y}a${r} ${r} 0 1 0 ${2*r} 0a${r} ${r} 0 1 0 ${-2*r} 0`;
+    if(L.type==='petals'){let d='';
+      for(let k=0;k<L.points;k++){const a=rt+k/L.points*TAU-Math.PI/2;
+        const tx=x+Math.cos(a)*r,ty=y+Math.sin(a)*r;
+        const px=Math.cos(a+Math.PI/2),py=Math.sin(a+Math.PI/2);
+        const w=r*L.petalWidth,curl=r*L.petalCurl;
+        const bx=x+Math.cos(a)*r*.18,by=y+Math.sin(a)*r*.18;
+        d+=`M${bx.toFixed(1)} ${by.toFixed(1)}C${(bx+px*w+Math.cos(a)*curl).toFixed(1)} ${(by+py*w+Math.sin(a)*curl).toFixed(1)} ${(tx+px*w*.35).toFixed(1)} ${(ty+py*w*.35).toFixed(1)} ${tx.toFixed(1)} ${ty.toFixed(1)}C${(tx-px*w*.35).toFixed(1)} ${(ty-py*w*.35).toFixed(1)} ${(bx-px*w+Math.cos(a)*curl).toFixed(1)} ${(by-py*w+Math.sin(a)*curl).toFixed(1)} ${bx.toFixed(1)} ${by.toFixed(1)}Z`;}
+      return d;}
+    const pts=vertices(x,y,r,rt,L.points);
+    return pts.map((p,k)=>(k?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join('')+'Z'
+      +`M${(x+r*.382).toFixed(1)} ${y}a${(r*.382).toFixed(1)} ${(r*.382).toFixed(1)} 0 1 0 ${(2*r*.382).toFixed(1)} 0a${(r*.382).toFixed(1)} ${(r*.382).toFixed(1)} 0 1 0 ${(-2*r*.382).toFixed(1)} 0`;
+  };
+  const walk=(x,y,r,rt,d)=>{ if(count++>9000||r<.8)return;
+    const hue=((L.hue+L.hueSpread*d+t*L.hueSpeed)%360+360)%360;
+    const col=`hsl(${hue.toFixed(0)},${L.sat}%,${L.light}%)`;
+    if(L.type==='image'){const du=artDataURL(L.art,160);
+      if(du)out.push(`<clipPath id="c${L.id}-${count}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}"/></clipPath><image href="${du}" x="${(x-r).toFixed(1)}" y="${(y-r).toFixed(1)}" width="${(2*r).toFixed(1)}" height="${(2*r).toFixed(1)}" clip-path="url(#c${L.id}-${count})" opacity="${L.alpha}"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="none" stroke="${col}" stroke-width="${L.stroke}"/>`);}
+    else out.push(`<path d="${pathFor(x,y,r,rt)}" fill="${L.fill>0?col:'none'}" fill-opacity="${L.fill}" stroke="${col}" stroke-width="${(L.stroke*(1-d*.15)).toFixed(2)}" opacity="${L.alpha}"/>`);
+    if(d>=L.depth)return;
+    const n=L.type==='spiral'?L.spiralArms:Math.max(1,L.points);
+    for(const pt of vertices(x,y,r,rt,n))
+      walk(pt[0],pt[1],r*L.ratio,rt+L.twist*Math.PI/180,d+1);};
+  walk(cx,cy,R*L.radius,rot,0);
+  return `<g id="${L.name.replace(/[<>&"]/g,'')}" style="mix-blend-mode:${L.blend==='lighter'?'screen':L.blend}">${out.join('')}</g>`;
+}
+function exportSVG(){const size=1600,cx=size/2,R=size*.37*S.zoom;
+  let body=`<rect width="${size}" height="${size}" fill="hsl(${S.bgHue},58%,7%)"/>`;
+  if(S.art!=='none'&&S.artAlpha>0){const du=artDataURL(S.art,512);
+    if(du)body+=`<clipPath id="artclip"><circle cx="${cx}" cy="${cx}" r="${R*1.02}"/></clipPath><image href="${du}" x="${cx-R*1.02}" y="${cx-R*1.02}" width="${2*R*1.02}" height="${2*R*1.02}" clip-path="url(#artclip)" opacity="${S.artAlpha}"/>`;}
+  body+=`<g transform="rotate(${(S.rot*180/Math.PI).toFixed(2)} ${cx} ${cx})">`
+    +S.layers.filter(l=>l.visible&&l.mask==='none').map(l=>svgLayer(l,cx,cx,R,S.time)).join('')+'</g>';
+  const svg=`<?xml version="1.0" encoding="UTF-8"?>\n<!-- Chrysalis Recursive Geometry · ${S.preset} · artwork by Jennipher Troup -->\n<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${body}</svg>`;
+  download(new Blob([svg],{type:'image/svg+xml'}),'chrysalis-recursive-geometry.svg');
+  toast('SVG exported — editable paths');}
+function exportPNG(){const size=2048,c=document.createElement('canvas');
+  c.width=c.height=size;const ctx=c.getContext('2d');
+  drawScene(ctx,size,size,S.time,true);
+  if(S.trace)ctx.drawImage(traceC,0,0,size,size);
+  c.toBlob(b=>{download(b,'chrysalis-recursive-geometry.png');
+    toast('PNG 2048 exported');},'image/png');}
+function exportVideo(){ if(!window.MediaRecorder||!view.captureStream){
+    toast('Video recording not supported in this browser');return;}
+  const stream=view.captureStream(60);
+  const mime=['video/webm;codecs=vp9','video/webm','video/mp4']
+    .find(m=>MediaRecorder.isTypeSupported(m));
+  const rec=new MediaRecorder(stream,mime?{mimeType:mime,videoBitsPerSecond:12e6}:undefined);
+  const chunks=[];rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
+  const st=$('#exstatus');let left=8;
+  rec.onstop=()=>{download(new Blob(chunks,{type:rec.mimeType}),
+    'chrysalis-recursive-geometry.'+(rec.mimeType.includes('mp4')?'mp4':'webm'));
+    if(st)st.textContent='Video exported.';toast('Video exported');};
+  rec.start(250); if(!S.playing){S.playing=true;}
+  const iv=setInterval(()=>{left--;if(st)st.textContent=`Recording… ${left}s`;
+    if(left<=0){clearInterval(iv);rec.stop();}},1000);
+  if(st)st.textContent='Recording… 8s';}
+function exportJSON(){download(new Blob([JSON.stringify(
+  {app:'chrysalis-recursive-geometry',version:1,preset:S.preset,art:S.art,
+   artAlpha:S.artAlpha,mask:S.mask,maskInvert:S.maskInvert,trace:S.trace,
+   bpm:S.bpm,bgHue:S.bgHue,layers:S.layers},null,2)],{type:'application/json'}),
+  'chrysalis-scene.json');toast('Scene JSON exported');}
+function importJSON(e){const f=e.target.files[0];if(!f)return;
+  f.text().then(txt=>{try{const j=JSON.parse(txt);
+    if(!Array.isArray(j.layers))throw new Error('no layers');
+    S.layers=j.layers.map(l=>layer(l));S.sel=0;
+    S.art=j.art||'hero';S.artAlpha=j.artAlpha??.5;S.mask=j.mask||'none';
+    S.maskInvert=!!j.maskInvert;S.trace=!!j.trace;S.bpm=j.bpm||145;
+    S.bgHue=j.bgHue??262;S.preset='Imported';clearTrace();
+    buildPresets();renderPanel();toast('Scene imported: '+S.layers.length+' layers');}
+  catch(err){toast('Import failed: '+err.message);}});}
+
+loadPreset('Chrysalis Bloom');
+window.__rg={S,evalExpr,loadPreset,drawScene,exportSVG,
+  get nodeCount(){return S.nodeCount}};
+</script></body></html>

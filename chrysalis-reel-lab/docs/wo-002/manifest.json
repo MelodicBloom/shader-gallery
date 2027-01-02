@@ -1,0 +1,51 @@
+{
+  "project": "Chrysalis Reel Lab",
+  "work_order_id": "WO-002",
+  "owner": "Jennipher Laura Troup (MelodicBloom)",
+  "repository": "MelodicBloom/shader-gallery",
+  "scope": "chrysalis-reel-lab/ and chrysalis-dither-shift/",
+  "mode": "audit",
+  "status": "DESIGN_READY",
+  "captured_at": "2027-01-02T09:45:00Z",
+  "timezone": "America/New_York",
+  "git_refs_inspected": {
+    "origin_main": "c77a24da568e32b5cf77f6baf94ea608dbbd632e",
+    "pr66_fluid_dye": "e3a5e49ea7a9e0612e7f94e6ed1429f887604fd9",
+    "pr67_controls_upgrade": "6116d7ced54502b511935338ce29d516f32dcc79"
+  },
+  "vercel_production_inspected": {
+    "project_id": "prj_R0KacqYIRpF2NyzBkRpzudr2Urcg",
+    "team_slug": "melodicbloom",
+    "deployment_id": "dpl_E22H1pAGYrCU6ZTMkRPgaNu2rKeH",
+    "production_url": "https://chrysalis-reel-lab.vercel.app/chrysalis-reel-lab/",
+    "deploy_method": "Vercel CLI (48 files under src/src/)"
+  },
+  "target_scenes": [
+    "tunnel",
+    "mandala-planet",
+    "ink-bloom",
+    "solstice-fluid",
+    "petal-portals",
+    "orb-fractal",
+    "chrysalis-dither-shift",
+    "creature-stage",
+    "nebula-zoom",
+    "shader-stack",
+    "ribbon-reef",
+    "marble-voyage"
+  ],
+  "extra_hub_pages_observed": [
+    "observatory",
+    "recursive-geometry",
+    "ferrofluid-bloom"
+  ],
+  "device_targets": [
+    "mobile",
+    "desktop"
+  ],
+  "runtime_probe_environment": "Headless Google Chrome via Playwright, ANGLE SwiftShader software GPU (390x844 @ DPR=2). Software GPU only; phone FPS and touch feel are owner-verified.",
+  "approval_boundary": "read-only unless explicitly authorized",
+  "deployment_changes_allowed": false,
+  "preview_deploys_allowed": true,
+  "commit_push_merge_allowed": false
+}

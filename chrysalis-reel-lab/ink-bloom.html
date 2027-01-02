@@ -1,6 +1,11 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chrysalis Ink Bloom — Jennipher Laura</title>
-<style>body{margin:0;background:#0a0603;color:#fff7e8;font-family:Georgia,serif;overflow:hidden}#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}h1{position:fixed;top:18px;left:20px;margin:0;font-weight:400;font-size:clamp(28px,7vw,52px);text-shadow:0 2px 20px #000;z-index:2;pointer-events:none}p{position:fixed;left:20px;bottom:18px;font:600 13px system-ui;max-width:320px;text-shadow:0 2px 14px #000;z-index:2;pointer-events:none}</style></head><body>
-<canvas id="gl" aria-label="Orange and green ink with bubbles over a mandala. Drag to stir."></canvas><h1>Chrysalis<br>Ink Bloom</h1><p>Drag to stir orange ink and bubbles, mandala breathing underneath. Tap for ripples, pinch to zoom. Original shader by Jennipher Laura.</p>
+<style>body{margin:0;background:#070a06;color:#f4eefc;font-family:Georgia,'Times New Roman',serif;overflow:hidden}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+body::before{content:'';position:fixed;inset:0;z-index:1;pointer-events:none;background:linear-gradient(180deg,rgba(5,3,16,.55),transparent 22%,transparent 78%,rgba(5,3,16,.62))}
+h1{position:fixed;top:20px;left:22px;margin:0;font-weight:400;font-size:clamp(23px,6vw,34px);line-height:1.12;letter-spacing:.01em;text-shadow:0 2px 18px rgba(0,0,0,.85);z-index:2;pointer-events:none}
+h1 small{display:block;font:600 10px system-ui;letter-spacing:.34em;text-transform:uppercase;color:#e8c87a;margin-bottom:7px}
+p{position:fixed;left:22px;bottom:20px;margin:0;font:500 12px/1.55 system-ui;max-width:272px;color:rgba(244,238,252,.88);text-shadow:0 1px 12px #000;z-index:2;pointer-events:none}</style></head><body>
+<canvas id="gl" aria-label="Orange and green ink with bubbles over a mandala. Drag to stir."></canvas><h1><small>Chrysalis</small>Ink Bloom</h1><p>Orange and green ink blooming over her ember mandala. Drag to stir · tap for ripples. Original by Jennipher Laura.</p>
 <script>window.__sceneMode=3</script><script src="scenes.js"></script><script src="controls.js"></script>
 </body></html>

@@ -1,0 +1,27 @@
+Chrysalis Reel Lab — Shader Stack Step 1 notices
+
+This scene re-implements inspector and sheet behaviour originally. The following
+MIT-licensed 21st.dev listings informed interaction measurements only, and any
+adapted interaction pattern is used with attribution:
+
+- Fine-tune Card — Shehryar Ali
+  https://21st.dev/@shehryarali8709/components/fine-tune-card
+  Upstream Beautiful UI, MIT © 2026 Shane Levine
+  Adapted ideas: label scrub, numeric entry, Edited preset state.
+  Changes: fractional step snapping; 44 px touch targets; no integer rounding.
+
+- Magnetic Drawer — animbits
+  https://21st.dev/@animbits/components/specials-magnetic-drawer
+  MIT listing on 21st.dev
+  Adapted ideas: non-modal bottom sheet with snap points.
+
+- Drawer — Wensity Labs
+  https://21st.dev/@wensity/components/drawer
+  MIT listing on 21st.dev
+
+- Drawer — coss
+  https://21st.dev/@coss.com/components/drawer
+  MIT listing on 21st.dev
+
+Originkit, uberdesigner, Awwwards, and PANO references were used as
+measurements/technique only. Their source was not copied.

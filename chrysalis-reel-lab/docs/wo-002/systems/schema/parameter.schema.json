@@ -1,0 +1,509 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://melodicbloom.dev/schemas/chrysalis/parameter-effect.v1.json",
+  "title": "Chrysalis Unified Effect, Parameter, Layer & Modulation Contract",
+  "version": "1.0.0",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "id",
+    "version",
+    "pack",
+    "kind",
+    "backends",
+    "parameters"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0.0"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+([.-][a-z0-9]+)*$"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+(-[a-z0-9.]+)?$"
+    },
+    "pack": {
+      "type": "string",
+      "enum": [
+        "composition",
+        "audio",
+        "hdr-optical",
+        "spatial-3d",
+        "glitch-signal",
+        "material-morphology",
+        "simulation"
+      ]
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "input",
+        "simulation",
+        "material",
+        "geometry",
+        "effect",
+        "compositor",
+        "output"
+      ]
+    },
+    "epistemicClaim": {
+      "type": "string",
+      "enum": [
+        "physically-based",
+        "physically-inspired",
+        "numerical-simulation",
+        "artistic-stylized"
+      ]
+    },
+    "backends": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "enum": [
+          "webgl2",
+          "threejs-r188",
+          "webgpu",
+          "canvas2d",
+          "cpu-worker"
+        ]
+      }
+    },
+    "colorSpace": {
+      "type": "string",
+      "enum": [
+        "linear-srgb",
+        "srgb",
+        "linear-rec2020",
+        "data-noncolor"
+      ]
+    },
+    "alphaMode": {
+      "type": "string",
+      "enum": [
+        "opaque",
+        "premultiplied",
+        "straight",
+        "mask"
+      ]
+    },
+    "inputs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PortSpec"
+      }
+    },
+    "outputs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PortSpec"
+      }
+    },
+    "parameters": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ParameterSpec"
+      }
+    },
+    "qualityTiers": {
+      "type": "object",
+      "required": [
+        "low",
+        "balanced",
+        "high"
+      ],
+      "properties": {
+        "low": {
+          "$ref": "#/$defs/TierBudget"
+        },
+        "balanced": {
+          "$ref": "#/$defs/TierBudget"
+        },
+        "high": {
+          "$ref": "#/$defs/TierBudget"
+        },
+        "ultra": {
+          "$ref": "#/$defs/TierBudget"
+        }
+      }
+    },
+    "deterministic": {
+      "type": "boolean"
+    },
+    "reducedMotionBehavior": {
+      "type": "string"
+    }
+  },
+  "$defs": {
+    "PortSpec": {
+      "type": "object",
+      "required": [
+        "name",
+        "type"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "rgba16f",
+            "rgba8",
+            "rg16f",
+            "depth",
+            "normal",
+            "motion",
+            "geometry",
+            "material",
+            "field",
+            "scalar",
+            "audio-frame"
+          ]
+        },
+        "optional": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "ParameterSpec": {
+      "type": "object",
+      "required": [
+        "id",
+        "label",
+        "type",
+        "default",
+        "tier"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]*$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "float",
+            "int",
+            "bool",
+            "enum",
+            "color",
+            "vec2",
+            "vec3",
+            "curve",
+            "asset"
+          ]
+        },
+        "default": {},
+        "min": {
+          "type": "number"
+        },
+        "max": {
+          "type": "number"
+        },
+        "step": {
+          "type": "number"
+        },
+        "unit": {
+          "type": "string"
+        },
+        "scale": {
+          "type": "string",
+          "enum": [
+            "linear",
+            "log",
+            "exp"
+          ],
+          "default": "linear"
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "value",
+              "label"
+            ],
+            "properties": {
+              "value": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "tier": {
+          "type": "string",
+          "enum": [
+            "essential",
+            "advanced",
+            "internal"
+          ]
+        },
+        "modulatable": {
+          "type": "boolean",
+          "default": true
+        },
+        "safeRange": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "group": {
+          "type": "string"
+        }
+      }
+    },
+    "TierBudget": {
+      "type": "object",
+      "required": [
+        "dprMax",
+        "maxPixels",
+        "enabled"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "dprMax": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 2
+        },
+        "maxPixels": {
+          "type": "integer",
+          "minimum": 100000
+        },
+        "iterations": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "notes": {
+          "type": "string"
+        }
+      }
+    },
+    "ModulationRoute": {
+      "type": "object",
+      "required": [
+        "id",
+        "source",
+        "feature",
+        "targetLayerId",
+        "targetParamId",
+        "depth",
+        "enabled"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "audio",
+            "pointer",
+            "lfo",
+            "midi",
+            "gyro",
+            "timeline"
+          ]
+        },
+        "feature": {
+          "type": "string"
+        },
+        "targetLayerId": {
+          "type": "string"
+        },
+        "targetParamId": {
+          "type": "string"
+        },
+        "inMin": {
+          "type": "number",
+          "default": 0
+        },
+        "inMax": {
+          "type": "number",
+          "default": 1
+        },
+        "outMin": {
+          "type": "number"
+        },
+        "outMax": {
+          "type": "number"
+        },
+        "curve": {
+          "type": "string",
+          "enum": [
+            "linear",
+            "easeIn",
+            "easeOut",
+            "sCurve",
+            "step"
+          ],
+          "default": "linear"
+        },
+        "invert": {
+          "type": "boolean",
+          "default": false
+        },
+        "bias": {
+          "type": "number",
+          "default": 0
+        },
+        "gain": {
+          "type": "number",
+          "default": 1
+        },
+        "depth": {
+          "type": "number",
+          "minimum": -1,
+          "maximum": 1
+        },
+        "attackMs": {
+          "type": "number",
+          "minimum": 0,
+          "default": 15
+        },
+        "releaseMs": {
+          "type": "number",
+          "minimum": 0,
+          "default": 180
+        },
+        "threshold": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        }
+      }
+    },
+    "LayerNode": {
+      "type": "object",
+      "required": [
+        "id",
+        "effectId",
+        "effectVersion",
+        "name",
+        "enabled",
+        "visible",
+        "locked",
+        "order",
+        "blendMode",
+        "opacity",
+        "params",
+        "serializationVersion"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "effectId": {
+          "type": "string"
+        },
+        "effectVersion": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "visible": {
+          "type": "boolean"
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "order": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "group": {
+          "type": "string"
+        },
+        "inputRefs": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "params": {
+          "type": "object"
+        },
+        "blendMode": {
+          "type": "string",
+          "enum": [
+            "normal",
+            "add",
+            "screen",
+            "multiply",
+            "overlay",
+            "softLight",
+            "difference",
+            "max"
+          ]
+        },
+        "opacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "mask": {
+          "type": "object",
+          "properties": {
+            "sourceLayerId": {
+              "type": "string"
+            },
+            "space": {
+              "type": "string",
+              "enum": [
+                "uv",
+                "screen",
+                "world"
+              ]
+            },
+            "invert": {
+              "type": "boolean"
+            },
+            "feather": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          }
+        },
+        "modulationRoutes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ModulationRoute"
+          }
+        },
+        "serializationVersion": {
+          "const": "1.0.0"
+        }
+      }
+    }
+  }
+}
