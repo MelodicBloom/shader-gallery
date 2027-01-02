@@ -108,10 +108,18 @@ bypass at zero; presets/random/clear drive the same sliders. Touch
 - **Sine ripple** — harmonic displacement + pointer ring wave
   sin(kr−ωt)·e^(−r/λ).
 - **Pixel sort** — luminance-threshold melt with column-hash streak lengths.
-- **Reaction-diffusion** — true Gray–Scott in a ping-pong FBO:
-  ∂u/∂t=Dᵤ∇²u−uv²+F(1−u), ∂v/∂t=Dᵥ∇²v+uv²−(F+k)v;
-  Dᵤ=.85, Dᵥ=.42, F=.0545, k=.062 (coral), 9-point Laplacian, noise-seeded,
-  220-iteration pre-roll so the pattern is grown on arrival.
+- **HDR packs** — ACES Narkowicz fit, AgX log-sigmoid approximation, Uchimura GT
+  curve, Khronos Neutral shoulder, Reinhard; EV exposure `exp2((e-.5)*2.4)`.
+  Operators follow the public tone-mapping literature collected by
+  dmnsgn/shaders-tone-map (MIT); implementations here are original GLSL.
+- **Grade looks** — Figma/Canva-style clarity (unsharp mask), vibrance
+  (saturation-aware), temperature white balance, shadow-biased film grain,
+  vignette, gradient-map, posterize, pixelate, tilt-shift, swirl, bulge/pinch
+  and ink wash, recreated as original GLSL (no proprietary filter code).
+- **Libraries** — GSAP (vendored) tweens preset morphs; Tone.js (vendored)
+  plays pentatonic touch tones. Reference catalogues: pixijs/filters (MIT),
+  evanw/glfx.js (MIT) — filter taxonomy only, no code copied.
+
 - **Thermal erosion** — drip velocity ∝ luminance heat × column noise.
 - **Curl smoke** — divergence-free advection v=(∂ψ/∂y,−∂ψ/∂x), ψ=fbm;
   pointer stir injects velocity.
