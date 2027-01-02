@@ -1,32 +1,35 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Chrysalis Solstice Fluid</title><style>
 *{box-sizing:border-box}html,body{margin:0;height:100%;background:#020208;color:#eef;font-family:system-ui,sans-serif;overflow:hidden}
 canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
-.ui{position:fixed;left:14px;right:14px;bottom:14px;z-index:5;background:rgba(8,6,24,.72);backdrop-filter:blur(14px);border:1px solid rgba(180,160,255,.35);border-radius:18px;padding:14px;max-width:580px;margin:auto}
-h1{font-size:18px;margin:0 0 2px;letter-spacing:.04em}p{margin:0 0 10px;color:#c9c4ff;font-size:13px}
+.ui{position:fixed;left:12px;right:12px;bottom:12px;z-index:5;background:rgba(8,6,24,.74);backdrop-filter:blur(14px);border:1px solid rgba(232,200,122,.30);border-radius:18px;padding:10px 12px;max-width:520px;margin:auto}
+.bar{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+h1{font:400 16px Georgia,serif;margin:0;letter-spacing:.02em;flex:1;white-space:nowrap}h1 em{color:#e8c87a;font-style:normal}
+#matName{color:#cfc4e8;font-size:12px;font-weight:600;white-space:nowrap}
+#toggle{flex:none;padding:5px 10px;font-size:11px}
+#panel{display:none}.ui.open #panel{display:block}
+p{margin:0 0 10px;color:#c9c4ff;font-size:13px}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}button{flex:1;padding:10px 6px;border-radius:999px;border:1px solid #7c6cff;background:#17113a;color:#fff;cursor:pointer;font:600 13px system-ui}
-button.on{background:linear-gradient(90deg,#243bff,#b832ff,#00d9ff)}button.chip{flex:0 1 auto;padding:6px 12px;font-size:12px}
-.matrow{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
-button.mat{flex:1 1 30%;display:flex;align-items:center;gap:7px;padding:7px 9px;font-size:12px;text-align:left;background:rgba(23,17,58,.85)}
-button.mat .sw{width:18px;height:18px;border-radius:50%;flex:none;border:1px solid rgba(255,255,255,.5)}
-button.mat.on{outline:2px solid #fff;outline-offset:1px}
+button.on{background:#e8c87a;color:#1c1206;border-color:#e8c87a}button.chip{flex:0 1 auto;padding:6px 12px;font-size:12px}
+.matrow{display:flex;gap:8px;align-items:center}
+button.mat{flex:none;width:30px;height:30px;padding:0;border-radius:50%;font-size:0;background:transparent;border:1px solid rgba(255,255,255,.35);overflow:hidden}
+button.mat .sw{display:block;width:100%;height:100%}
+button.mat.on{outline:2px solid #e8c87a;outline-offset:2px}
 label{display:grid;grid-template-columns:74px 1fr;align-items:center;gap:10px;font-size:12px;margin-top:9px}input{accent-color:#b832ff;width:100%}
 .hint{font-size:11px;color:#9d97d8;margin-top:8px}
-body.lab .ui{left:14px;right:auto;bottom:14px;margin:0;padding:10px 12px;max-width:360px}
-body.lab .ui p,body.lab .ui label,body.lab .ui .presets,body.lab .ui .hint{display:none}
-body.lab h1{font-size:15px;margin-bottom:8px}
-@media(max-width:640px){body.lab .ui{bottom:auto;top:14px}button.mat{flex:1 1 45%}
- .ui{max-height:58vh;overflow:auto;padding:11px}.ui p{display:none}.presets,.hint{display:none}
- label{margin-top:6px}h1{font-size:16px}}
-</style></head><body><canvas id="c" aria-label="Solstice Fluid: glass bubbles, glossy tube vortex, and a caustic liquid grid in paintable materials"></canvas>
-<div class="ui"><h1>Chrysalis Solstice Fluid</h1><p>Pick a material, then drag to stir pigment into the liquid. Flick to switch scene.</p>
-<div class="row"><button data-m="0">Bubbles</button><button data-m="1">Vortex</button><button data-m="2" class="on">Liquid grid</button></div>
+body.lab .ui{left:12px;right:12px;bottom:12px}
+@media(max-width:640px){.ui{max-height:52vh;overflow:auto}
+ label{margin-top:6px}}
+</style></head><body><canvas id="c" aria-label="Solstice Fluid: glass bubbles, glossy tube vortex, and a caustic liquid surface in paintable materials"></canvas>
+<div class="ui" id="ui"><div class="bar"><h1>Solstice <em>Fluid</em></h1><span id="matName">Oil Slick</span><button id="toggle" aria-expanded="false">Tune ▾</button></div>
+<div class="row"><button data-m="0">Bubbles</button><button data-m="1">Vortex</button><button data-m="2" class="on">Liquid surface</button></div>
 <div class="matrow" id="matrow" role="group" aria-label="Material palette"></div>
-<div class="row presets"><button class="chip" data-p="calm">Calm Bloom</button><button class="chip" data-p="neon">Neon Race</button><button class="chip" data-p="violet">Deep Violet</button><button class="chip" data-p="hyper">Hypercolor</button><button class="chip" data-p="still">Still</button><button class="chip" id="clearDye">Clear pigment</button></div>
-<label>Flow <input id="flow" type="range" min="0" max="2.5" step=".01" value="1"></label>
-<label>Hue race <input id="hue" type="range" min="0" max="2.5" step=".01" value=".6"></label>
-<label>Warp <input id="warp" type="range" min="0" max="2" step=".01" value="1"></label>
-<label>Glow <input id="glow" type="range" min=".3" max="1.8" step=".01" value="1"></label>
-<div class="hint">Drag = stir + inject pigment (it advects, mixes, slowly fades) · M cycles material · arrows / 1-2-3 switch scene · reduced-motion respected · original code</div></div>
+<div id="panel"><p>Pick a material, then drag to stir pigment into the liquid. Flick to switch scene.</p>
+<div class="row presets"><button class="chip" data-p="calm">Calm Bloom</button><button class="chip" data-p="neon">Bloom Race</button><button class="chip" data-p="violet">Deep Violet</button><button class="chip" data-p="hyper">Prism</button><button class="chip" data-p="still">Still</button><button class="chip" id="clearDye">Clear pigment</button></div>
+<label>Flow <input id="flow" type="range" min="0" max="2.5" step=".01" value=".8"></label>
+<label>Hue race <input id="hue" type="range" min="0" max="2.5" step=".01" value=".25"></label>
+<label>Warp <input id="warp" type="range" min="0" max="2" step=".01" value=".85"></label>
+<label>Glow <input id="glow" type="range" min=".3" max="1.8" step=".01" value=".9"></label>
+<div class="hint">Drag = stir + inject pigment (it advects, mixes, slowly fades) · M cycles material · arrows / 1-2-3 switch scene · reduced-motion respected · original code</div></div></div>
 <script>
 'use strict';
 const cv=document.getElementById('c');
@@ -38,18 +41,18 @@ if(!gl)document.querySelector('.ui p').textContent='WebGL is not available in th
    metal: reflection vs refraction · spec: highlight power · refr: refraction offset
    tex: distinct procedural texture id · pattern/emissive strengths            */
 const MATERIALS=[
- {name:'Oil Slick',    css:'linear-gradient(135deg,#120a4d,#7b1fd6,#ff2fb3,#00e5ff,#7dff6a)',
-  c:[[.05,.03,.38],[.30,.06,.85],[.92,.12,.75],[.05,.85,.95]],eta:.72,film:540,filmStr:1.25,metal:.12,spec:95, refr:.85,tex:0,texScale:1.0,pattern:.55,emissive:.15},
- {name:'Mercury',      css:'linear-gradient(135deg,#2a3040,#8fa3bf,#eef4ff,#5b6b85)',
-  c:[[.10,.12,.20],[.42,.50,.66],[.88,.93,1.0],[.55,.65,.82]],eta:.50,film:130,filmStr:.18,metal:1.0,spec:240,refr:.06,tex:1,texScale:1.0,pattern:.45,emissive:.05},
- {name:'Abalone',      css:'linear-gradient(135deg,#f6d9e8,#a8e6e0,#c9b8ff,#ffe9c9,#7fd4c9)',
-  c:[[.55,.42,.72],[.96,.72,.85],[.55,.90,.86],[1.0,.90,.72]],eta:.78,film:700,filmStr:1.0,metal:.30,spec:65, refr:.50,tex:2,texScale:1.0,pattern:.60,emissive:.20},
- {name:'Neon Gel',     css:'linear-gradient(135deg,#ff2fb3,#8a2bff,#00e5ff,#b6ff2e)',
-  c:[[.45,.02,.85],[1.0,.10,.70],[.05,.85,1.0],[.65,1.0,.15]],eta:.83,film:310,filmStr:.55,metal:.02,spec:42, refr:.70,tex:3,texScale:1.0,pattern:.65,emissive:.55},
- {name:'Chrome Violet',css:'linear-gradient(135deg,#1c0b45,#7b2ff7,#e6dcff,#ff4fd8)',
-  c:[[.08,.03,.30],[.45,.15,.95],[.90,.85,1.0],[1.0,.30,.85]],eta:.58,film:440,filmStr:.75,metal:.92,spec:190,refr:.14,tex:4,texScale:1.0,pattern:.50,emissive:.12},
- {name:'Deep Sea',     css:'linear-gradient(135deg,#02182e,#045a7a,#12c2b8,#bffcff)',
-  c:[[.01,.08,.22],[.02,.35,.55],[.05,.75,.72],[.65,1.0,.95]],eta:.75,film:250,filmStr:.40,metal:.05,spec:130,refr:.95,tex:5,texScale:1.0,pattern:.55,emissive:.18},
+ {name:'Oil Slick',    css:'linear-gradient(135deg,#150a38,#4c1d95,#b84a8c,#1e7f8c,#e8c87a)',
+  c:[[.05,.02,.16],[.24,.08,.52],[.62,.20,.48],[.10,.48,.52]],eta:.72,film:540,filmStr:1.1,metal:.12,spec:95, refr:.85,tex:0,texScale:1.0,pattern:.5,emissive:.07},
+ {name:'Mercury',      css:'linear-gradient(135deg,#232936,#7d90ab,#e8eef7,#4c5a70)',
+  c:[[.08,.10,.16],[.36,.43,.56],[.82,.87,.94],[.46,.55,.70]],eta:.50,film:130,filmStr:.16,metal:1.0,spec:240,refr:.06,tex:1,texScale:1.0,pattern:.42,emissive:.03},
+ {name:'Abalone',      css:'linear-gradient(135deg,#e8c9d8,#8fd4cc,#b3a1e0,#f2ddb4,#5fb8ac)',
+  c:[[.42,.30,.58],[.84,.56,.68],[.40,.72,.68],[.88,.76,.52]],eta:.78,film:700,filmStr:.9,metal:.30,spec:65, refr:.50,tex:2,texScale:1.0,pattern:.55,emissive:.10},
+ {name:'Rose Gel',     css:'linear-gradient(135deg,#5c1030,#c94f8e,#7c3aed,#22d3ee)',
+  c:[[.30,.04,.42],[.78,.22,.52],[.38,.16,.78],[.12,.62,.72]],eta:.83,film:310,filmStr:.5,metal:.02,spec:42, refr:.70,tex:3,texScale:1.0,pattern:.58,emissive:.26},
+ {name:'Chrome Violet',css:'linear-gradient(135deg,#180a3d,#6d28d9,#ddd2f7,#c94f9e)',
+  c:[[.06,.02,.22],[.34,.11,.72],[.80,.74,.92],[.78,.22,.62]],eta:.58,film:440,filmStr:.65,metal:.92,spec:190,refr:.14,tex:4,texScale:1.0,pattern:.46,emissive:.06},
+ {name:'Deep Sea',     css:'linear-gradient(135deg,#02182e,#045a7a,#0e9a92,#a8e6e0)',
+  c:[[.01,.06,.16],[.02,.28,.44],[.04,.58,.56],[.45,.82,.78]],eta:.75,film:250,filmStr:.36,metal:.05,spec:130,refr:.95,tex:5,texScale:1.0,pattern:.5,emissive:.09},
 ];
 let matIndex=0,texFrom=0,texMix=1;
 const matCur=JSON.parse(JSON.stringify(MATERIALS[0]));
@@ -58,9 +61,12 @@ function setMaterial(i,burst){
  if(i===matIndex&&!burst)return;
  texFrom=matCur.tex;texMix=0;matIndex=i;
  document.querySelectorAll('button.mat').forEach((b,j)=>b.classList.toggle('on',j===i));
+ document.getElementById('matName').textContent=MATERIALS[i].name;
  if(burst!==false)injectBurst=.9;           // a dollop of the new pigment
  requestFrame();}
 const matrow=document.getElementById('matrow');
+const uiEl=document.getElementById('ui'),togEl=document.getElementById('toggle');
+togEl.onclick=()=>{const o=uiEl.classList.toggle('open');togEl.textContent=o?'Tune ▴':'Tune ▾';togEl.setAttribute('aria-expanded',o)};
 MATERIALS.forEach((m,i)=>{
  const b=document.createElement('button');b.className='mat'+(i===0?' on':'');
  b.innerHTML='<span class="sw" style="background:'+m.css+'"></span>'+m.name;
@@ -93,6 +99,7 @@ uniform vec4 MPAR;   /* eta, filmThick, filmStr, metal */
 uniform vec4 MPAR2;  /* specPow, refrAmt, texScale, patternStr */
 uniform vec2 MPAR3;  /* emissive, dyeSheen */
 uniform sampler2D DYE;
+uniform sampler2D MANDALA;uniform float HAS_TEX;
 
 vec3 matPal(float t){t=fract(t);
  return t<.34?mix(MC0,MC1,t/.34):t<.67?mix(MC1,MC2,(t-.34)/.33):mix(MC2,MC3,(t-.67)/.33);}
@@ -146,6 +153,9 @@ vec3 envCol(vec3 d){
  col+=MC2*pow(max(dot(d,normalize(vec3(.2,-.8,-.3))),0.),10.)*.7;
  return col;}
 
+vec3 mandalaAt(vec2 uv){ /* her lotus mandala, blurred bars cropped (v .20-.80) */
+ vec2 tco=vec2(.5+uv.x*.40,.5-uv.y*.30);
+ return pow(texture2D(MANDALA,tco).rgb,vec3(1.35));}
 vec3 bgFluid(vec2 uv,float withTex){
  vec2 p=uv*1.9;
  vec2 w=vec2(fbm(p+vec2(T*.10,-T*.07)),fbm(p+vec2(4.7-T*.08,1.3+T*.06)));
@@ -154,12 +164,15 @@ vec3 bgFluid(vec2 uv,float withTex){
  vec3 col=mix(MC0*.35,matPal(n*.85+HUEP+.45),smoothstep(.12,.92,n));
  col+=matPal(n+HUEP+.1)*vein*.6*(0.7+BASS*.8);
  col+=MC3*pow(n,5.)*.4;
- if(withTex>.5)col=mix(col,matTex(uv*1.6+PTR*.1),MPAR2.w*.55);
+ if(withTex>.5)col=mix(col,matTex(uv*1.6+PTR*.1),MPAR2.w*.45);
+ if(HAS_TEX>.5)col=mix(col,mandalaAt(uv*.92+PTR*.04)*(.55+.45*n),.42);
  return col;}
 
 vec3 bgLite(vec2 uv){
  float n=fbm(uv*2.4+vec2(T*.08,-T*.06)+WARP*.7*vec2(fbm(uv*1.8),fbm(uv*1.8+5.)));
- return mix(MC0*.4,matPal(n*.9+HUEP+.45),smoothstep(.1,.95,n))+MC3*pow(n,5.)*.35;}
+ vec3 c=mix(MC0*.4,matPal(n*.9+HUEP+.45),smoothstep(.1,.95,n))+MC3*pow(n,5.)*.35;
+ if(HAS_TEX>.5)c=mix(c,mandalaAt(uv*.92),.38); /* seen through glass refraction */
+ return c;}
 
 /* glass/metal surface: per-material IOR refraction (chromatic), Fresnel,
    thin-film, env reflection weighted by metalness, dye seen through it */
@@ -273,7 +286,7 @@ vec3 sceneVortex(vec2 uv){
  col=mix(col,bg,1.-exp(-t*.14));
  return col;}
 
-/* ---- Scene 2: heightfield liquid grid, specular + caustics ---- */
+/* ---- Scene 2: heightfield liquid surface, specular + caustics ---- */
 float heightAt(vec2 p){
  float amp=.055*(1.+BASS*.9)*(.6+WARP*.5);
  float h=sin(p.x*1.9+T*1.15)*amp
@@ -286,15 +299,17 @@ float heightAt(vec2 p){
  h+=sin(length(p)*7.-T*4.5)*BASS*.028;
  return h;}
 vec3 sceneGrid(vec2 uv){
- vec3 ro=vec3(PTR.x*.55,1.5+PTR.y*.25,2.7);
- vec3 fwd=normalize(vec3(0.,-.50,-1.));
+ vec3 ro=vec3(PTR.x*.55,1.42+PTR.y*.25,2.45);
+ vec3 fwd=normalize(vec3(0.,-.33,-1.));
  vec3 rgt=vec3(1.,0.,0.);
  vec3 up=cross(rgt,fwd);
  vec3 rd=normalize(rgt*uv.x+up*uv.y+fwd*1.65);
- vec3 sky=bgFluid(uv*1.2+vec2(0.,.4),1.)*.85+MC3*exp(-abs(uv.y+.15)*3.)*.25;
+ vec3 sky=bgFluid(uv*1.05+vec2(0.,.25),1.)*1.05+MC3*exp(-abs(uv.y+.15)*3.)*.25;
+ if(HAS_TEX>.5)sky=mix(sky,mandalaAt(vec2(uv.x*.66,uv.y*.42+.10))*2.1,.62*smoothstep(-.15,.8,uv.y));
+ sky+=vec3(.91,.78,.48)*exp(-abs(uv.y-.02)*7.)*.20; /* gold horizon */
  if(rd.y>-.02)return sky;
  float t=.1;vec3 p=ro;bool hit=false;
- for(int i=0;i<64;i++){
+ for(int i=0;i<48;i++){
   p=ro+rd*t;float h=heightAt(p.xz);
   if(p.y<h){hit=true;break;}
   t+=max(.025,(p.y-h)*.55);if(t>14.)break;}
@@ -307,8 +322,9 @@ vec3 sceneGrid(vec2 uv){
  vec3 n=normalize(vec3(heightAt(p.xz-vec2(e,0.))-heightAt(p.xz+vec2(e,0.)),2.*e,
                        heightAt(p.xz-vec2(0.,e))-heightAt(p.xz+vec2(0.,e))));
  float hgt=heightAt(p.xz);
- vec3 base=mix(MC0*.4,matPal(.5+hgt*2.2+HUEP+fbm(p.xz*.6+T*.05)*.25),.9);
- base=mix(base,matTex(p.xz*.9),MPAR2.w*.45);
+ vec3 base=mix(MC0*.4,matPal(.16+hgt*2.2+HUEP+fbm(p.xz*.6+T*.05)*.25),.9);
+ base=mix(base,matTex(p.xz*.9),MPAR2.w*.40);
+ if(HAS_TEX>.5)base=mix(base,mandalaAt(p.xz*.42)*1.5,.44); /* her mandala under the liquid */
  vec3 L=normalize(vec3(-.45,.8,.35));
  float dif=max(dot(n,L),0.)*.6+.28;
  float cosT=max(dot(-rd,n),0.);
@@ -316,15 +332,10 @@ vec3 sceneGrid(vec2 uv){
  float fres=f0+(1.-f0)*pow(1.-cosT,5.);
  vec3 hv=normalize(L-rd);
  float spec=pow(max(dot(n,hv),0.),max(MPAR2.x,60.))*(1.8+TREB*2.5);
- vec2 gp=p.xz*1.35;vec2 gf=abs(fract(gp)-.5);
- float lw=.035+t*.012;
- float line=smoothstep(.5-lw,.5,max(gf.x,gf.y));
- vec2 cv2=voro(p.xz*2.4+vec2(T*.12,0.));
- float caust=pow(clamp(1.-cv2.y*2.8,0.,1.),5.);
+ float caust=pow(clamp(fbm(p.xz*1.7+vec2(T*.14,-T*.09))+.35*fbm(p.xz*3.9-vec2(T*.2,0.)),0.,1.),6.); /* soft caustic sparkle, no grid/cell lines */
  vec3 col=base*dif*(1.-MPAR.w*.4);
  col+=envCol(reflect(rd,n))*(fres*1.1+MPAR.w*.5);
  col+=MC3*caust*(.30+BASS*1.1)*dif;
- col+=mix(MC3,MC2,.5+.5*sin(p.x*.8+T))*line*(.75+TREB*.9);
  col+=vec3(1.)*spec;
  col+=thinFilm(cosT,MPAR.y*(.6+hgt*2.))*fres*MPAR.z*.5;
  col+=base*MPAR3.x*.4;
@@ -357,11 +368,13 @@ void main(){
  float conc=clamp(dye.a,0.,1.);
  if(conc>.003){
   vec3 sheen=thinFilm(.35+.65*conc,MPAR.y*(.5+conc));
-  vec3 pig=dye.rgb*(.75+.55*conc)+sheen*MPAR.z*conc*.35;
-  col=mix(col,pig,conc*.78);}
+  vec3 pig=dye.rgb*(.75+.55*conc)+sheen*MPAR.z*conc*.58;
+  col=mix(col,pig,conc*.82);}
  col*=GLOW;
- col*=1.-.38*smoothstep(.75,1.5,length(uv));
- col=col/(1.+col*.35);
+ col*=1.-.46*smoothstep(.65,1.45,length(uv));
+ col=clamp(col*(2.51*col+.03)/(col*(2.43*col+.59)+.14),0.,1.); /* ACES */
+ float lum=dot(col,vec3(.299,.587,.114));
+ col=mix(vec3(lum),col,1.05);
  gl_FragColor=vec4(pow(max(col,vec3(0.)),vec3(.92)),1.);}`;
 
 /* dye advection: semi-Lagrangian backtrace through stir velocity field.
@@ -410,11 +423,26 @@ if(gl){
  triBuf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,triBuf);
  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
  ['R','PTR','VEL','T','HUEP','MODEF','WARP','GLOW','BASS','MID','TREB','STIR','TWIST','SYM',
-  'MC0','MC1','MC2','MC3','MPAR','MPAR2','MPAR3','MTEX0','MTEX1','MTEXMIX','DYE']
+  'MC0','MC1','MC2','MC3','MPAR','MPAR2','MPAR3','MTEX0','MTEX1','MTEXMIX','DYE','MANDALA','HAS_TEX']
   .forEach(n=>U[n]=gl.getUniformLocation(prog,n));
  ['R','PTR','VEL','T','HUEP','WARP','BASS','MID','TREB','DT','STIR','INJECT','ASPECT','PIGMENT','PREV']
   .forEach(n=>DU[n]=gl.getUniformLocation(dyeProg,n));
 }
+let mandalaTex=null,hasMandala=0;
+if(gl){mandalaTex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,mandalaTex);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([10,6,24,255]));
+ const mImg=new Image();mImg.onload=()=>{gl.bindTexture(gl.TEXTURE_2D,mandalaTex);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,mImg);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  const aniso=gl.getExtension('EXT_texture_filter_anisotropic');
+  if(aniso)gl.texParameterf(gl.TEXTURE_2D,aniso.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(8,gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+  hasMandala=1;requestFrame();};
+ mImg.src='assets/mandala-lotus.jpg';}
 function bindTri(pr){gl.bindBuffer(gl.ARRAY_BUFFER,triBuf);
  const loc=gl.getAttribLocation(pr,'p');gl.enableVertexAttribArray(loc);
  gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);}
@@ -578,6 +606,9 @@ function frame(now){
  gl.viewport(0,0,cv.width,cv.height);
  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,dyeTex[dyeFlip]);
  gl.uniform1i(U.DYE,0);
+ gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,mandalaTex);
+ gl.uniform1i(U.MANDALA,1);gl.uniform1f(U.HAS_TEX,hasMandala);
+ gl.activeTexture(gl.TEXTURE0);
  gl.uniform2f(U.R,cv.width,cv.height);
  gl.uniform2f(U.PTR,ptr[0],ptr[1]);
  gl.uniform2f(U.VEL,vel[0],vel[1]);

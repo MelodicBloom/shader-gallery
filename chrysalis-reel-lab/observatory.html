@@ -1,0 +1,997 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>✦</text></svg>">
+<title>Observatory — Chrysalis Reel Lab · Jennipher Laura</title>
+<meta name="description" content="Jennipher Laura's mandala rebuilt as a solid nacre-shard material: thickness, stiffness, relief and contour flow sampled from her artwork, simulated on GPU. No photo underneath.">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#050310;color:#f4eefc;font-family:system-ui,sans-serif}
+/* Background is procedural darkness only. There is deliberately NO artwork
+   image, disc, or photo layer anywhere in this page: the mandala exists
+   solely as simulated material shards (see buildSeed + engines below). */
+#stage{position:fixed;inset:0;touch-action:none;
+ background:radial-gradient(900px 640px at 50% 44%,#241046 0%,#100722 48%,#050310 80%)}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+/* Echo sits IN FRONT of the opaque shard material at a controlled screen mix
+   (hydraMix slider). Behind the slab it was perceptually unwired — the user
+   could move feedback/kaleid/colorama and see nothing. The echo source is
+   still only the material canvas itself, never the artwork file. */
+#fxCanvas,#hydraCanvas{z-index:3;mix-blend-mode:screen;pointer-events:none}
+#glCanvas{z-index:2}
+#snapshot{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none;z-index:5}
+header{position:fixed;z-index:10;max-width:56vw;top:calc(12px + env(safe-area-inset-top));left:16px;pointer-events:none;text-shadow:0 2px 14px #000}
+.eyebrow{letter-spacing:.28em;text-transform:uppercase;font:700 10px system-ui;color:#f0b7d8}
+h1{font:400 clamp(28px,6vw,44px) Georgia,serif;margin:2px 0;line-height:1}
+.sub{font:600 12px system-ui;color:#e8def5;max-width:250px;line-height:1.45}
+#telemetry{position:fixed;z-index:10;top:calc(12px + env(safe-area-inset-top));right:14px;max-width:47vw;white-space:nowrap;text-align:right;
+ font:700 10px ui-monospace,monospace;color:#cdb4db;text-shadow:0 2px 10px #000;line-height:1.6}
+#bar{position:fixed;z-index:12;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));
+ display:flex;gap:8px;flex-wrap:wrap;justify-content:center;width:min(96vw,760px)}
+button,select{background:#160b2ecc;border:1px solid #ffffff33;color:#f4eefc;border-radius:999px;padding:10px 14px;
+ font:700 13px system-ui;backdrop-filter:blur(10px);cursor:pointer}button[aria-pressed=true]{background:#7c3aed;border-color:#e879c6}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #f0b7d8;outline-offset:2px}
+#panel{position:fixed;z-index:11;left:50%;transform:translate(-50%,120%);bottom:calc(126px + env(safe-area-inset-bottom));
+ width:min(96vw,860px);max-height:62vh;overflow:auto;background:#0d0620e8;border:1px solid #ffffff2b;border-radius:20px;
+ padding:16px;backdrop-filter:blur(14px);transition:transform .35s cubic-bezier(.2,.9,.25,1)}
+#panel.open{transform:translate(-50%,0)}
+#panel h2{font:400 20px Georgia,serif;margin:4px 0 8px}#panel h3{font:700 11px system-ui;letter-spacing:.18em;text-transform:uppercase;color:#f0b7d8;margin:16px 0 8px}
+.graph{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px}
+.node{flex:0 0 118px;background:linear-gradient(160deg,#ffffff14,#ffffff05);border:1px solid #ffffff26;border-radius:14px;padding:10px}
+.node b{display:block;font-size:12px}.node span{display:block;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#f0b7d8;margin-bottom:4px}
+.node p{font-size:11px;line-height:1.4;color:#e8def5;margin:0}.arrow{align-self:center;color:#e879c6;font-weight:700}
+.sliders{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px 18px}
+label.slider{display:grid;grid-template-columns:1fr auto;gap:4px 10px;font:600 12px system-ui;color:#e8def5}
+label.slider input{grid-column:1/-1;width:100%;accent-color:#e879c6}label.slider output{font-family:ui-monospace,monospace;color:#f0b7d8}
+.route{display:flex;justify-content:space-between;gap:12px;align-items:center;font:600 12px system-ui;padding:7px 0;border-bottom:1px solid #ffffff14}
+.route input{width:130px;accent-color:#22d3ee}.note{font-size:12px;line-height:1.55;color:#cdb4db}
+#state{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+body.clean header,body.clean #bar,body.clean #telemetry,body.clean #hint,body.clean #presets,body.clean #panel,body.clean #meters{display:none}
+#cleanExit{position:fixed;z-index:20;display:none;top:calc(14px + env(safe-area-inset-top));right:14px;
+ background:#160b2e99;border:1px solid #f0b7d8aa;color:#fff;border-radius:999px;padding:12px 18px;
+ font:800 14px system-ui;backdrop-filter:blur(8px)}
+body.clean #cleanExit{display:block}
+#toast{position:fixed;z-index:30;left:50%;transform:translate(-50%,-16px);top:calc(64px + env(safe-area-inset-top));
+ max-width:92vw;background:#2a1152f2;border:1px solid #f0b7d8;color:#fff;border-radius:16px;padding:12px 16px;
+ font:700 14px/1.4 system-ui;text-align:center;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;
+ box-shadow:0 10px 36px #000a}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+#meters{position:fixed;z-index:10;right:14px;top:calc(86px + env(safe-area-inset-top));width:118px;
+ background:#0d062099;border:1px solid #ffffff26;border-radius:12px;padding:8px 10px;backdrop-filter:blur(8px);
+ font:700 10px ui-monospace,monospace;color:#e8def5}
+#meters .src{color:#f0b7d8;letter-spacing:.08em;text-transform:uppercase;margin-bottom:5px;white-space:nowrap;overflow:hidden}
+.meter{display:grid;grid-template-columns:12px 1fr;gap:6px;align-items:center;margin:3px 0}
+.meter .track{height:7px;background:#ffffff1c;border-radius:99px;overflow:hidden}
+.meter .fill{height:100%;width:100%;transform-origin:left;transform:scaleX(0);border-radius:99px}
+#mBass{background:#e879c6}#mMid{background:#22d3ee}#mTreble{background:#facc15}
+#wakeHint{position:fixed;z-index:15;left:50%;transform:translateX(-50%);bottom:calc(140px + env(safe-area-inset-bottom));
+ display:none;background:#7c3aed;border:1px solid #f0b7d8;color:#fff;border-radius:999px;padding:14px 22px;
+ font:800 16px system-ui;box-shadow:0 8px 32px #7c3aedaa}
+#wakeHint.show{display:block}
+#bar button{font-size:11px}
+#hint{position:fixed;z-index:12;left:50%;transform:translateX(-50%);bottom:calc(118px + env(safe-area-inset-bottom));
+ background:#7c3aed;border:1px solid #f0b7d8;color:#fff;border-radius:999px;padding:10px 16px;
+ font:800 14px system-ui;box-shadow:0 6px 28px #7c3aed88;animation:pulse 1.6s ease-in-out infinite;white-space:nowrap}
+#hint.gone{display:none}#panel.open~#hint{display:none}@keyframes pulse{50%{transform:translateX(-50%) scale(1.06)}}
+#presets{position:fixed;z-index:12;left:50%;transform:translateX(-50%);bottom:calc(66px + env(safe-area-inset-bottom));
+ display:flex;gap:8px;width:min(96vw,760px);justify-content:center}
+#presets button{flex:1;padding:10px 6px;font-size:14px}
+#bar{flex-wrap:nowrap}#bar button{flex:1;padding:9px 2px;font-size:12px;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){#hint{animation:none}}
+@media (prefers-reduced-motion:reduce){#panel{transition:none}}
+</style>
+<script type="importmap">{"imports":{
+"three":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.webgpu.js",
+"three/webgpu":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.webgpu.js",
+"three/tsl":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.tsl.js",
+"three/addons/":"https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"}}</script>
+</head><body>
+<main id="stage" aria-label="Observatory mandala material instrument. Drag to stir the nacre shards, pinch to zoom.">
+ <canvas id="fxCanvas"></canvas><canvas id="hydraCanvas"></canvas>
+ <img id="snapshot" alt="Observatory resting frame — touch to wake">
+</main>
+<header><div class="eyebrow">Chrysalis · Observatory</div><h1>Abalone Resonance</h1>
+<div class="sub" id="sub">Your mandala, rebuilt as 65,536 solid nacre shards. Drag through it — it stirs and sings. Tune: every slider is live.</div></header>
+<div id="telemetry" aria-live="off">starting…</div>
+<div id="meters" aria-label="Audio band levels"><div class="src" id="meterSrc">breath · no mic</div>
+ <div class="meter"><span>B</span><div class="track"><div class="fill" id="mBass"></div></div></div>
+ <div class="meter"><span>M</span><div class="track"><div class="fill" id="mMid"></div></div></div>
+ <div class="meter"><span>T</span><div class="track"><div class="fill" id="mTreble"></div></div></div></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<button id="cleanExit" aria-label="Exit clean mode">✕ Exit clean</button>
+<button id="wakeHint">💤 Resting — tap to wake</button>
+<section id="panel" aria-label="Composition graph and controls">
+ <h2>Controls — tune the material</h2><h3>Parameters</h3><div class="sliders" id="sliders"></div><h3>Composition graph</h3>
+ <div class="graph" id="graph"></div>
+ <p class="note">Alembic Shader Lab is the design reference for this graph shape — inputs, simulation, materials,
+ geometry, effects, compositor, output — rebuilt here as original, typed, testable interfaces. Not a clone.
+ The artwork enters only as sampled material properties (albedo, thickness, stiffness, relief, gradient);
+ no image is composited under or over the simulation. Echo effects are fed exclusively by the material canvas and sit in front of it at the mix you set, so every echo slider is visible the moment you move it.
+ Full contract: <a href="OBSERVATORY.md" style="color:#f0b7d8">OBSERVATORY.md</a> · Hydra feedback by
+ <a href="https://hydra.ojack.xyz" style="color:#f0b7d8">Hydra</a> (AGPL, loaded from CDN, credited).</p>
+ <h3>Modulation — Audio → Envelope → Parameter</h3><div id="routes"></div>
+ <h3>Instrument</h3>
+ <div class="sliders">
+  <label class="slider">Preset<select id="preset"><option value="abalone">Abalone Resonance</option>
+   <option value="cybernetic">Cybernetic Resonance</option><option value="still">Still Mandala</option></select></label>
+  <label class="slider">Material shards<select id="quality"><option value="16384">16,384</option>
+   <option value="65536" selected>65,536</option><option value="131072">131,072</option></select></label>
+  <label class="slider">Audio file<input id="audioFile" type="file" accept="audio/*"></label>
+ </div>
+ <h3>Mandala sequencer · petal voices · ring clock</h3>
+ <p class="note">Rings are tracks, petals are steps: a playhead sweeps her mandala and cells
+ brighter than the luminance threshold trigger pentatonic notes (angle = pan, her colour = timbre)
+ plus a shader impulse. Dragging excites a petal oscillator (radius = pitch, angle = pan).
+ Ratio rings 1:2:4 · 3:2 · 5:3 chime when they align. Silent until first tap unlocks audio —
+ the playhead and impulses run visually from load.</p>
+ <div class="route"><span>Sequencer transport</span>
+  <button id="seqBtn" aria-pressed="true">▶ Sequencer on</button></div>
+ <div class="route"><span>Preset JSON (typed, validated)</span>
+  <span><button id="presetCopy">Copy JSON</button> <button id="presetApply">Apply JSON</button></span></div>
+ <textarea id="presetJson" rows="3" style="width:100%;background:#ffffff10;color:#f4eefc;
+  border:1px solid #ffffff2b;border-radius:12px;padding:10px;font:11px ui-monospace,monospace"
+  aria-label="Preset JSON" placeholder='{"preset":"custom","params":{"seqBpm":112,"feedback":0.6}}'></textarea>
+ <p class="note" id="backendNote"></p>
+</section>
+<div id="hint">👆 Drag through it — it sings</div>
+<nav id="presets" aria-label="Presets">
+ <button data-preset="abalone" aria-pressed="true">✦ Abalone</button>
+ <button data-preset="cybernetic" aria-pressed="false">⚡ Cybernetic</button>
+ <button data-preset="still" aria-pressed="false">◉ Still</button>
+</nav>
+<nav id="bar">
+ <button id="graphBtn" aria-pressed="false">🎛 Tune</button>
+ <button id="micBtn" aria-pressed="false">🎤 Mic</button>
+ <button id="soundBtn" aria-pressed="true">🔊 Sound ✓</button>
+ <button id="pngBtn">📸 PNG</button><button id="recBtn" aria-pressed="false">⏺ Record</button>
+ <button id="cleanBtn">Clean</button>
+</nav>
+<pre id="state">{}</pre>
+<script type="module">
+import {PARAM_DEFS,defaultParams,validateParam,ModulationGraph,Telemetry,ShytechIdle,validateGraph}
+ from './observatory-core.js';
+const $=id=>document.getElementById(id), qs=new URLSearchParams(location.search);
+const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const HALF=1.55; // material slab half-extent in world units (square, whole artwork)
+const state={backend:'starting',effects:'starting',count:0,grid:0,material:'nacre-shard-mosaic',
+ photoOverlay:false,fps:0,frameMs:0,dpr:1,sleeping:false,audio:false,errors:[],graphProblems:[],
+ preset:qs.get('preset')||'abalone',hydraSource:null,
+ soundOn:true,soundState:'locked — tap anywhere',lastTone:null,breath:0,
+ bands:{bass:0,mid:0,treble:0},audioSource:'breath (no mic)',lastParam:null,toast:'',
+ seq:{on:true,step:-1,totalSteps:0,triggers:0,lastNote:null,playhead:0,swingDelayMs:0},
+ petal:{angle:0,excitation:0,sector:-1},ringClock:{strength:0,alignments:0}};
+addEventListener('error',e=>{reportError('page',e.message||e.type);});
+function publishState(){$('state').textContent=JSON.stringify(state);window.__observatoryState=state;}
+let toastTimer=0;
+function showToast(msg,ms=3400){state.toast=msg;const t=$('toast');t.textContent=msg;t.classList.add('show');
+ clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),ms);publishState();}
+function reportError(scope,err){const m=scope+': '+(err&&err.message?err.message:String(err));
+ if(!state.errors.includes(m))state.errors.push(m);
+ showToast('⚠ '+m,5200);publishState();}
+publishState();
+/* Slab geometry on screen: square, centred horizontally, centre at 46% height. */
+const slabHalfPx=()=>Math.min(innerWidth*.485,innerHeight*.35);
+const slabCentre=()=>({x:innerWidth/2,y:innerHeight*.43});
+
+/* ---------- Composition graph (Alembic-shaped, original implementation) ---------- */
+const NODES=[
+ {id:'mandala',stage:'inputs',label:'Mandala Material',detail:'Artwork sampled to albedo, thickness, stiffness, relief, gradient — never composited as an image'},
+ {id:'touch',stage:'inputs',label:'Touch Input',detail:'Pointer vortex + lift — never writes audio fields'},
+ {id:'audio',stage:'inputs',label:'Audio Input',detail:'Mic / file FFT, three bands'},
+ {id:'sim',stage:'simulation',label:'Simulation',detail:'WebGPU TSL compute · WebGL2 transform feedback; per-shard stiffness + contour flow'},
+ {id:'mat',stage:'materials',label:'Materials',detail:'Nacre thin-film interference from sampled thickness, bevel, Fresnel, specular'},
+ {id:'geo',stage:'geometry',label:'Geometry',detail:'Opaque beveled shard mosaic, relief depth, grout gaps'},
+ {id:'fx',stage:'effects',label:'Effects',detail:'Kaleid/feedback echo fed only by the material canvas, in front at your mix'},
+ {id:'comp',stage:'compositor',label:'Compositor',detail:'Solid material, its own echo screened in front, dark ground'},
+ {id:'out',stage:'output',label:'Output',detail:'Live · PNG · WebM · Shytech snapshot'}];
+const EDGES=[['mandala','sim'],['touch','sim'],['audio','sim'],['sim','mat'],['mat','geo'],
+ ['geo','fx'],['fx','comp'],['comp','out']].map(([from,to])=>({from,to,signal:'typed'}));
+state.graphProblems=validateGraph(NODES,EDGES);
+$('graph').innerHTML=NODES.map((n,i)=>`${i?'<div class="arrow">→</div>':''}
+ <div class="node"><span>${n.stage}</span><b>${n.label}</b><p>${n.detail}</p></div>`).join('');
+
+/* ---------- Parameters + modulation ---------- */
+let params=defaultParams();
+const modulation=new ModulationGraph([
+ {source:'bass',target:'pulse',amount:0.9},{source:'mid',target:'swirl',amount:0.7},
+ {source:'treble',target:'sheen',amount:0.5},{source:'bass',target:'glow',amount:0.3},
+ {source:'mid',target:'kaleid',amount:0},{source:'mid',target:'petalVoice',amount:0.3},
+ {source:'bass',target:'ringClock',amount:0.3}]);
+let eff={...params}, env={bass:0,mid:0,treble:0};
+$('sliders').innerHTML=Object.entries(PARAM_DEFS).map(([id,d])=>`
+ <label class="slider">${d.label}<output id="out-${id}">${params[id]}</output>
+ <input type="range" id="p-${id}" min="${d.min}" max="${d.max}" step="${(d.max-d.min)/200}" value="${params[id]}"></label>`).join('');
+for(const id of Object.keys(PARAM_DEFS)) $('p-'+id).addEventListener('input',e=>{
+ params[id]=validateParam(id,e.target.value);$('out-'+id).textContent=(+params[id]).toFixed(2);
+ state.lastParam=id;paramImpulse(id);activity();publishState();});
+/* Every control must produce visible cause->effect within one frame, even
+   spring/relief whose steady-state effect is subtle: a slider move sends a
+   small stir impulse through the material so its response is seen at once,
+   plus a soft tick (only if audio is already running) pitched by value. */
+let impulseAngle=0;
+function paramImpulse(id){burstAmt=Math.max(burstAmt,.6);impulseAngle+=2.4;
+ if(!touch.down){touch.x=Math.cos(impulseAngle)*.75;touch.y=Math.sin(impulseAngle)*.6;
+  touch.vx=-Math.sin(impulseAngle)*1.6;touch.vy=Math.cos(impulseAngle)*1.6;}
+ touch.amt=Math.max(touch.amt,.65);
+ if(soundOn&&audioCtx&&audioCtx.state==='running'){const d=PARAM_DEFS[id];
+  playFreq(220+440*((params[id]-d.min)/(d.max-d.min)),.028,0,'slider:'+id);}}
+$('routes').innerHTML=modulation.routes.map((r,i)=>`<div class="route">
+ <span>${r.source} → envelope → <b>${PARAM_DEFS[r.target].label}</b></span>
+ <input type="range" min="0" max="2" step="0.01" value="${r.amount}" data-route="${i}" aria-label="${r.source} to ${r.target} amount"></div>`).join('');
+document.querySelectorAll('[data-route]').forEach(el=>el.addEventListener('input',e=>{
+ modulation.setAmount(+e.target.dataset.route,+e.target.value);activity();}));
+function syncSliders(){for(const id of Object.keys(PARAM_DEFS)){$('p-'+id).value=params[id];
+ $('out-'+id).textContent=(+params[id]).toFixed(2);}}
+
+/* ---------- Seed: her artwork AS material properties ----------
+   Stratified grid sampling (grid x grid shards tile the square slab with no
+   gaps at rest, so the mandala is recognisable as solid mosaic, not dust
+   over a picture). Per shard we keep, from her actual pixels:
+     home  xyz = position + relief height from luminance/edge, w = radius
+     col   rgb = her albedo (unwashed), a = 1
+     mat   x = nacre thickness, y = spring stiffness, z = mass, w = phase
+     grad  xy = luminance gradient, z = edge magnitude, w = contour angle
+   Physics and optics below consume mat/grad — the image drives behaviour,
+   it is never drawn. */
+let seed=null;
+async function buildSeed(count){
+ const grid=Math.max(32,Math.round(Math.sqrt(count))),N=grid*grid,S=512;
+ const img=new Image();img.src='assets/mandala-hero.jpg';await img.decode();
+ const c=document.createElement('canvas');c.width=c.height=S;
+ const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(img,0,0,S,S);
+ const px=x.getImageData(0,0,S,S).data;
+ const lumAt=(i,j)=>{i=Math.min(S-1,Math.max(0,i));j=Math.min(S-1,Math.max(0,j));
+  const o=(j*S+i)*4;return .299*px[o]/255+.587*px[o+1]/255+.114*px[o+2]/255;};
+ const home=new Float32Array(N*4),col=new Float32Array(N*4),
+       mat=new Float32Array(N*4),grad=new Float32Array(N*4);
+ let rng=987654321;const rand=()=>((rng=(rng*1664525+1013904223)>>>0)/4294967296);
+ let n=0;
+ for(let gj=0;gj<grid;gj++)for(let gi=0;gi<grid;gi++,n++){
+  const u=((gi+.5)/grid)*2-1, v=1-((gj+.5)/grid)*2;         // -1..1, whole square artwork
+  const i=Math.min(S-1,Math.floor((gi+.5)/grid*S)), j=Math.min(S-1,Math.floor((gj+.5)/grid*S));
+  const o=(j*S+i)*4,r=px[o]/255,g=px[o+1]/255,b=px[o+2]/255;
+  const lum=.299*r+.587*g+.114*b, sat=Math.max(r,g,b)-Math.min(r,g,b);
+  const gx=(lumAt(i+2,j)-lumAt(i-2,j))*2.2, gy=-(lumAt(i,j+2)-lumAt(i,j-2))*2.2;
+  const edge=Math.min(1,Math.hypot(gx,gy)*1.6);
+  const radius=Math.hypot(u,v)/Math.SQRT2;
+  const jitter=.35/grid;
+  home.set([(u+(rand()-.5)*jitter)*HALF,(v+(rand()-.5)*jitter)*HALF,
+            (lum-.48)*.30+edge*.16,radius],n*4);
+  const satBoost=1.22;col.set([r,g,b].map(v=>Math.min(1,Math.max(0,(lum+(v-lum)*satBoost)*.99))).concat(1),n*4);
+  mat.set([.30+lum*.85+sat*.40,               // thickness -> thin-film OPD
+           .55+edge*2.4+lum*.7,               // stiffness: ridges hold form, valleys flow
+           .65+(1-lum)*.7,                    // mass
+           Math.atan2(v,u)+radius*6.283],n*4); // phase
+  const q=Math.pow(Math.pow(Math.abs(u),4)+Math.pow(Math.abs(v),4),.25);
+  if(q>1){mat[n*4+1]*=.35;mat[n*4]*=.7;home[n*4+2]-=.12;} // squircle fringe shards sit loose
+  grad.set([gx,gy,edge,Math.atan2(gx,-gy)],n*4);
+ }
+ const colorAt=(u,v)=>{const i=Math.min(S-1,Math.max(0,Math.floor((u*.5+.5)*S))),
+   j=Math.min(S-1,Math.max(0,Math.floor((.5-v*.5)*S))),o=(j*S+i)*4;
+  return [px[o]/255,px[o+1]/255,px[o+2]/255];};
+ // Sequencer cells: 4 rings (tracks) x 16 petals (steps), sampled from her
+ // artwork — mean luminance gates the trigger, mean colour picks timbre.
+ const RINGS=4,STEPS=16,cells=[];
+ for(let ring=0;ring<RINGS;ring++){cells.push([]);
+  for(let step=0;step<STEPS;step++){let lum=0,edge=0,r=0,g=0,b=0,nn=0;
+   const r0=.14+ring*.21,r1=r0+.21,a0=step/STEPS*6.28318,a1=(step+1)/STEPS*6.28318;
+   for(let k=0;k<24;k++){const rr=r0+(r1-r0)*((k%6)+.5)/6,aa=a0+(a1-a0)*(Math.floor(k/6)+.5)/4;
+    const u=Math.cos(aa)*rr,v=Math.sin(aa)*rr,c=colorAt(u,v);
+    lum+=.299*c[0]+.587*c[1]+.114*c[2];r+=c[0];g+=c[1];b+=c[2];nn++;}
+   cells[ring].push({lum:lum/nn,r:r/nn,g:g/nn,b:b/nn,
+    angle:(a0+a1)/2,radius:(r0+r1)/2});}}
+ return {home,col,mat,grad,count:N,grid,colorAt,cells};
+}
+
+/* ---------- Touch (separate wiring) + sound-as-belief tones ---------- */
+const touch={x:0,y:0,vx:0,vy:0,amt:0,down:false,zoom:1,lastT:0};
+let audioCtx=null,master=null,soundOn=true,lastToneAt=0,lastDragTone={x:9,y:9,t:0};
+const pointers=new Map();let pinch0=0;
+function pointerWorld(e){const c=slabCentre(),h=slabHalfPx();
+ return {x:(e.clientX-c.x)/h*HALF,y:(c.y-e.clientY)/h*HALF};}
+$('stage').addEventListener('pointerdown',e=>{pointers.set(e.pointerId,e);touch.down=true;
+ const p=pointerWorld(e);touch.x=p.x;touch.y=p.y;touch.vx=touch.vy=0;touch.lastT=performance.now();
+ touch.amt=1;activity();ensureAudio();tone(p,{force:true,velocity:.8});
+ lastDragTone={x:p.x,y:p.y,t:performance.now()};
+ document.getElementById('hint')?.classList.add('gone');burst(p);});
+/* Audio unlock: browsers start AudioContext 'suspended' until a gesture AND
+   an explicit resume(). Creating it on pointerdown without resume() was the
+   silent-instrument bug. Any gesture anywhere unlocks; state is shown. */
+addEventListener('pointerdown',()=>{if(soundOn)ensureAudio();},{capture:true});
+addEventListener('keydown',()=>{if(soundOn)ensureAudio();});
+$('stage').addEventListener('pointermove',e=>{if(!pointers.has(e.pointerId))return;pointers.set(e.pointerId,e);
+ if(pointers.size===2){const[a,b]=[...pointers.values()],d=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
+  if(pinch0)touch.zoom=Math.min(2.2,Math.max(.55,touch.zoom*d/pinch0));pinch0=d;}
+ else{const p=pointerWorld(e),now=performance.now(),dtm=Math.max(8,now-touch.lastT)/1000;
+  touch.vx=touch.vx*.55+((p.x-touch.x)/dtm)*.45;touch.vy=touch.vy*.55+((p.y-touch.y)/dtm)*.45;
+  touch.x=p.x;touch.y=p.y;touch.lastT=now;touch.amt=1;
+  // Drag tones: pentatonic by radius, gain by drag velocity, throttled by
+  // both time (>=95ms) and travel (>=0.05 world units) so it sings, not buzzes.
+  const speed=Math.hypot(touch.vx,touch.vy);
+  if(now-lastDragTone.t>=95&&Math.hypot(p.x-lastDragTone.x,p.y-lastDragTone.y)>=.05){
+   lastDragTone={x:p.x,y:p.y,t:now};tone(p,{velocity:speed});}
+ }activity();});
+const release=e=>{pointers.delete(e.pointerId);pinch0=0;if(!pointers.size)touch.down=false;};
+$('stage').addEventListener('pointerup',release);$('stage').addEventListener('pointercancel',release);
+let burstAmt=0;function burst(p){burstAmt=1;}
+function ensureAudio(){
+ if(!audioCtx){try{audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+   master=audioCtx.createGain();master.gain.value=.9;
+   const comp=audioCtx.createDynamicsCompressor();
+   master.connect(comp);comp.connect(audioCtx.destination);
+   audioCtx.onstatechange=updateSoundState;
+  }catch(e){reportError('audio',e);return null;}}
+ if(audioCtx.state==='suspended')audioCtx.resume().then(updateSoundState)
+   .catch(e=>reportError('audio resume',e));
+ updateSoundState();return audioCtx;}
+function updateSoundState(){state.soundOn=soundOn;
+ state.soundState=!soundOn?'off':!audioCtx?'locked — tap anywhere':audioCtx.state;
+ const b=$('soundBtn');if(b){b.textContent=soundOn?'🔊 Sound ✓':'🔇 Muted';
+  b.setAttribute('aria-pressed',String(soundOn));}
+ publishState();}
+function playFreq(freq,gain,delay=0,source='tone',opts={}){
+ if(!soundOn||!ensureAudio())return null;
+ const nowMs=performance.now();
+ if(source.startsWith('slider')&&nowMs-lastToneAt<110)return null;
+ lastToneAt=nowMs;
+ const t0=audioCtx.currentTime+delay,g=audioCtx.createGain();
+ const o1=audioCtx.createOscillator(),o2=audioCtx.createOscillator(),g2=audioCtx.createGain();
+ const decay=opts.decay??1.25;
+ o1.type=opts.wave||'triangle';o1.frequency.value=freq;
+ o2.type='sine';o2.frequency.value=freq*2;g2.gain.value=.32;
+ g.gain.setValueAtTime(.0001,t0);
+ g.gain.exponentialRampToValueAtTime(Math.max(.001,gain),t0+.018);
+ g.gain.exponentialRampToValueAtTime(.0001,t0+decay);
+ o1.connect(g);o2.connect(g2);g2.connect(g);
+ let out=g;
+ if(opts.pan!==undefined&&audioCtx.createStereoPanner){
+  const pan=audioCtx.createStereoPanner();pan.pan.value=Math.max(-1,Math.min(1,opts.pan));
+  g.connect(pan);out=pan;}
+ if(opts.cutoff){const f=audioCtx.createBiquadFilter();f.type='lowpass';
+  f.frequency.value=opts.cutoff;out.connect(f);out=f;}
+ out.connect(master);
+ o1.start(t0);o2.start(t0);o1.stop(t0+decay+.05);o2.stop(t0+decay+.05);
+ state.lastTone={freq:Math.round(freq),gain:+gain.toFixed(3),at:Date.now(),
+  ctxState:audioCtx.state,source,pan:opts.pan??0,wave:opts.wave||'triangle'};publishState();
+ return state.lastTone;}
+const PENTA=[0,2,4,7,9,12,14,16,19,21,24];
+function timbreFromColor(c){const m=Math.max(...c);
+ return c[0]===m?{wave:'triangle',cutoff:2600}:c[1]===m?{wave:'sine',cutoff:3400}
+  :{wave:'sawtooth',cutoff:1500};}
+function excitePetal(angle,radius,amt){state.petal.angle=angle;
+ state.petal.sector=Math.floor(((angle%6.28318)+6.28318)%6.28318/6.28318*12);
+ state.petal.excitation=Math.min(1,state.petal.excitation+amt);}
+function tone(p,opts={}){ // petal oscillator: radius=pitch, angle=pan, her colour=timbre
+ const r=Math.min(1,Math.hypot(p.x,p.y)/HALF),angle=Math.atan2(p.y,p.x);
+ excitePetal(angle,r,.9);
+ if(!soundOn)return null;
+ const semis=PENTA[Math.min(PENTA.length-1,Math.floor((1-r)*PENTA.length))],
+  vel=opts.velocity??.5,
+  gain=(.05+.17*Math.min(1,vel/2.2))*(0.25+0.75*(eff.petalVoice??.6)),
+  col=seed&&seed.colorAt?seed.colorAt(p.x/HALF,p.y/HALF):[.6,.4,.8];
+ return playFreq(196*Math.pow(2,semis/12),gain,0,opts.source||'petal',
+  {pan:Math.cos(angle)*.8,...timbreFromColor(col)});}
+function testTone(){ // Sound button proof-of-life: rising pentatonic triad.
+ playFreq(392,.14,0,'sound-test');playFreq(587,.12,.13,'sound-test');
+ playFreq(784,.12,.26,'sound-test');}
+
+/* Shared force model (both engines, same equations):
+   F = -k_i (p-home)                      per-shard stiffness from her edges
+     + contour tangent * swirl * edge     flow along her linework, rings counter-rotate
+     + radial ring wave * bass * pulse    sound travels through the material
+     + pointer vortex + lift              touch stirs and raises shards
+     + breathing relief wave              slow z swell by radius+phase      */
+
+/* ---------- Engine A: WebGPU + Three.js TSL compute ---------- */
+function shardSprite(){const c=document.createElement('canvas');c.width=c.height=64;
+ const x=c.getContext('2d'),g=x.createLinearGradient(0,0,64,64);
+ g.addColorStop(0,'#ffffff');g.addColorStop(.72,'#d8d8e2');g.addColorStop(1,'#8a8a99');
+ x.fillStyle=g;x.fillRect(3,3,58,58);
+ x.strokeStyle='rgba(20,10,40,.85)';x.lineWidth=5;x.strokeRect(3,3,58,58);
+ const t=new THREE.CanvasTexture(c);return t;}
+let THREE=null;
+async function webgpuEngine(canvas){
+ THREE=await import('three/webgpu');const TSL=await import('three/tsl');
+ const {Fn,instancedArray,instanceIndex,uniform,vec2,vec3,sin,cos,min,max,exp}=TSL;
+ const renderer=new THREE.WebGPURenderer({canvas,antialias:true,alpha:true});
+ await renderer.init();
+ const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(55,1,.1,100);
+ const N=seed.count;
+ // vec4 storage buffers: 16-byte alignment by construction.
+ const posB=instancedArray(new Float32Array(seed.home),'vec4');
+ const velB=instancedArray(N,'vec4'),homeB=instancedArray(new Float32Array(seed.home),'vec4');
+ const colB=instancedArray(new Float32Array(seed.col),'vec4');
+ const matB=instancedArray(new Float32Array(seed.mat),'vec4');
+ const gradB=instancedArray(new Float32Array(seed.grad),'vec4');
+ const u={dt:uniform(0),time:uniform(0),pointer:uniform(new THREE.Vector3(0,0,0)),touch:uniform(0),
+  bass:uniform(0),mid:uniform(0),treble:uniform(0),pointerVel:uniform(new THREE.Vector2(0,0)),spring:uniform(params.spring),
+  swirl:uniform(params.swirl),pulse:uniform(params.pulse),damp:uniform(.96),
+  glow:uniform(params.glow),sheen:uniform(params.sheen),relief:uniform(params.relief)};
+ const compute=Fn(()=>{
+  const p=posB.element(instanceIndex),v=velB.element(instanceIndex),h=homeB.element(instanceIndex);
+  const m=matB.element(instanceIndex),gr=gradB.element(instanceIndex);
+  const r=h.w, radial=vec2(h.x,h.y).div(max(r.mul(2.19),.001));
+  const contour=vec2(gr.y.negate(),gr.x).div(max(gr.z,.08));
+  const ringDir=sin(r.mul(9.4)).mul(2).clamp(-1,1);
+  const d=u.pointer.xy.sub(p.xy),dist2=d.dot(d).add(.18);
+  const vortex=vec2(d.y.negate(),d.x).div(dist2);
+  const melt=u.touch.mul(-.68).mul(exp(dist2.mul(-1.6))).add(1);
+  const forceXY=h.xy.sub(p.xy).mul(u.spring.mul(m.y).mul(melt))
+    .add(contour.mul(u.swirl.mul(.24).mul(gr.z.add(.15)).mul(ringDir).mul(u.mid.mul(1.6).add(.35))))
+    .add(radial.mul(u.bass.mul(u.pulse).mul(sin(r.mul(18).sub(u.time.mul(6)))).mul(.9)))
+    .add(vortex.mul(u.touch.mul(4.6)))
+    .add(d.div(dist2).mul(u.touch.mul(.9)))
+    .add(u.pointerVel.mul(u.touch.mul(2.6).mul(exp(dist2.mul(-1.8)))));
+  const forceZ=h.z.mul(u.relief).sub(p.z).mul(u.spring.mul(m.y).mul(1.7))
+    .add(sin(u.time.mul(1.25).add(r.mul(7)).add(m.w)).mul(.10))
+    .add(u.bass.mul(.55).mul(sin(r.mul(18).sub(u.time.mul(6))).mul(.5).add(.5)))
+    .add(u.touch.mul(3.6).div(dist2.add(.6)));
+  v.x.addAssign(forceXY.x.mul(u.dt).div(m.z));v.y.addAssign(forceXY.y.mul(u.dt).div(m.z));
+  v.z.addAssign(forceZ.mul(u.dt).div(m.z));v.xyz.mulAssign(u.damp);
+  const speed=v.xyz.length();v.xyz.assign(v.xyz.div(speed.add(.0001)).mul(min(speed,3.4)));
+  p.xyz.addAssign(v.xyz.mul(u.dt));p.w.assign(speed);
+ })().compute(N);
+ const material=new THREE.PointsNodeMaterial({transparent:false,depthWrite:true,depthTest:true,
+  blending:THREE.NormalBlending,sizeAttenuation:false,map:shardSprite()});
+ material.positionNode=posB.toAttribute().xyz;
+ // Thin-film nacre from sampled thickness + speed; albedo stays hers.
+ const albedo=colB.toAttribute().xyz,mm=matB.toAttribute(),pp=posB.toAttribute();
+ const opd=mm.x.mul(1.15).add(pp.w.mul(.22)).add(mm.w.mul(.06));
+ const film=vec3(cos(opd.mul(6.283)),cos(opd.mul(7.42).add(2.09)),cos(opd.mul(8.93).add(4.19)))
+   .mul(.5).add(.5);
+ material.colorNode=albedo.mul(u.glow).mul(film.mul(u.sheen.mul(.38)).add(1));
+ const geo=new THREE.BufferGeometry();
+ geo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(N*3),3));
+ const points=new THREE.Points(geo,material);points.frustumCulled=false;scene.add(points);
+ function resize(dpr){const w=innerWidth,h=innerHeight;renderer.setPixelRatio(dpr);renderer.setSize(w,h);
+  camera.aspect=w/h;
+  const frac=(slabHalfPx()*2)/h;                       // slab fraction of screen height
+  const dist=HALF/(Math.tan(27.5*Math.PI/180)*frac)/touch.zoom;
+  camera.position.set(0,-.08*Math.tan(27.5*Math.PI/180)*dist,dist);
+  camera.lookAt(0,camera.position.y,0);camera.updateProjectionMatrix();
+  material.size=(slabHalfPx()*2)/seed.grid*1.55;}
+ return {kind:'webgpu-tsl',canvas,resize,
+  frame(t,dt){u.dt.value=dt;u.time.value=t;u.pointer.value.set(touch.x,touch.y,0);
+   u.touch.value=touch.amt;u.pointerVel.value.set(touch.vx,touch.vy);u.bass.value=env.bass;u.mid.value=env.mid;u.treble.value=env.treble;
+   u.spring.value=eff.spring;u.swirl.value=reduced?eff.swirl*.25:eff.swirl;u.pulse.value=eff.pulse;
+   u.glow.value=eff.glow;u.sheen.value=eff.sheen;u.relief.value=eff.relief;
+   u.damp.value=Math.exp(-2.4*dt);resize(state.dpr);
+   renderer.compute(compute);renderer.render(scene,camera);},
+  dispose(){try{renderer.dispose&&renderer.dispose();}catch(e){}canvas.remove();}};
+}
+
+/* ---------- Engine B: WebGL2 transform-feedback material shards ---------- */
+function webgl2Engine(canvas){
+ const gl=canvas.getContext('webgl2',{preserveDrawingBuffer:true,alpha:true,antialias:true});
+ if(!gl)throw new Error('WebGL2 unavailable');
+ const N=seed.count;
+ const sh=(type,src)=>{const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);
+  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s;};
+ const prog=(vs,fs,tf)=>{const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,vs));
+  gl.attachShader(p,sh(gl.FRAGMENT_SHADER,fs));
+  if(tf)gl.transformFeedbackVaryings(p,tf,gl.SEPARATE_ATTRIBS);gl.linkProgram(p);
+  if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));return p;};
+ const update=prog(`#version 300 es
+  layout(location=0) in vec4 aPos;layout(location=1) in vec4 aVel;layout(location=2) in vec4 aHome;
+  layout(location=4) in vec4 aMat;layout(location=5) in vec4 aGrad;
+  out vec4 vPos;out vec4 vVel;
+  uniform float uDt,uTime,uTouch,uBass,uMid,uSpring,uSwirl,uPulse,uDamp,uRelief;uniform vec2 uPointer,uPointerVel;
+  void main(){vec3 p=aPos.xyz,v=aVel.xyz;float r=aHome.w;
+   vec2 radial=aHome.xy/max(r*2.19,.001);
+   vec2 contour=vec2(-aGrad.y,aGrad.x)/max(aGrad.z,.08);
+   float ringDir=clamp(sin(r*9.4)*2.,-1.,1.);
+   vec2 d=uPointer-p.xy;float dist2=dot(d,d)+.18;
+   vec2 vortex=vec2(-d.y,d.x)/dist2;
+   float wave=sin(r*18.-uTime*6.);
+   float melt=1.-.68*uTouch*exp(-dist2*1.6);
+   vec2 fxy=(aHome.xy-p.xy)*(uSpring*aMat.y*melt)
+     +contour*(uSwirl*.52*(aGrad.z+.15)*ringDir*(.45+1.6*uMid))
+     +radial*(uBass*uPulse*wave*1.05)
+     +vortex*(uTouch*4.6)+d/dist2*(uTouch*.9)+uPointerVel*(uTouch*2.6*exp(-dist2*1.8));
+   float fz=(aHome.z*uRelief-p.z)*(uSpring*aMat.y*1.7)
+     +sin(uTime*(.9+.22*uSpring)+r*7.+aMat.w)*(.04+.02*min(uSpring,5.))
+     +uBass*.9*(wave*.5+.5)+uTouch*3.6/(dist2+.6);
+   v+=vec3(fxy,fz)*uDt/aMat.z;v*=uDamp;
+   float sp=length(v);v=v/(sp+.0001)*min(sp,3.4);
+   vPos=vec4(p+v*uDt,sp);vVel=vec4(v,0.);gl_Position=vec4(0.);}`,
+  `#version 300 es\nprecision highp float;out vec4 c;void main(){c=vec4(0.);}`,['vPos','vVel']);
+ const draw=prog(`#version 300 es
+  layout(location=0) in vec4 aPos;layout(location=3) in vec4 aCol;
+  layout(location=4) in vec4 aMat;layout(location=5) in vec4 aGrad;layout(location=7) in vec4 aVel;
+  uniform vec2 uScale;uniform float uCenterY,uZoom,uShardPx;
+  out vec3 vAlbedo;out vec4 vMat;out vec4 vGrad;out float vSpeed;out vec2 vVel;out float vZ;out float vR;out float vAngle;out float vLum;
+  void main(){vec2 clip=aPos.xy/${HALF.toFixed(2)}*uScale*uZoom;
+   gl_Position=vec4(clip.x,clip.y+uCenterY,-aPos.z*.14,1.);
+   vAlbedo=aCol.rgb;vMat=aMat;vGrad=aGrad;vSpeed=aPos.w;vVel=aVel.xy;vZ=aPos.z;vR=length(aPos.xy)/${HALF.toFixed(2)};vAngle=atan(aPos.y,aPos.x);vLum=dot(aCol.rgb,vec3(.299,.587,.114));
+   vec2 uu=aPos.xy/${HALF.toFixed(2)};
+   float q=pow(pow(abs(uu.x),4.)+pow(abs(uu.y),4.),.25);
+   float fringe=mix(.18,1.,smoothstep(1.14,.99,q));
+   gl_PointSize=uShardPx*fringe*(1.+.16*aPos.z+.10*min(aPos.w,2.));}`,
+  `#version 300 es\nprecision highp float;
+   in vec3 vAlbedo;in vec4 vMat;in vec4 vGrad;in float vSpeed;in vec2 vVel;in float vZ;in float vR;
+   in float vAngle;in float vLum;
+   uniform float uGlow,uSheen,uTime,uRelief,uPulseAmt;
+   uniform float uPlayhead,uSeqGlow,uSeqThresh,uSeqDecay,uPetalAngle,uPetalAmt,uRingAmt,uRingPulse;
+   out vec4 c;
+   vec3 film(float opd){return .5+.5*cos(6.28318*(opd*vec3(1.,1.18,1.42)+vec3(0.,.33,.67)));}
+   void main(){vec2 p=gl_PointCoord-.5;
+    float edge=max(abs(p.x),abs(p.y));
+    float grout=smoothstep(.5,.40,edge);              // dark seam between shards
+    // Bevel normal: shard face tilted by her luminance gradient + local bevel.
+    vec3 nrm=normalize(vec3((vGrad.xy*1.15+p*2.1)*(.18+.55*uRelief),1.)); // relief flattens/raises bevel shading
+    vec3 light=normalize(vec3(-.45+.18*sin(uTime*.4),.62,.78));
+    float diff=max(dot(nrm,light),0.);
+    vec3 hv=normalize(light+vec3(0.,0.,1.));
+    float spec=pow(max(dot(nrm,hv),0.),56.)*(.35+vGrad.z)*(.35+.45*uRelief);
+    float fres=pow(1.-max(nrm.z,0.),3.);
+    // Thin-film interference: OPD from sampled thickness, view angle, speed.
+    float opd=vMat.x*(.72+.38*nrm.z)+vMat.w*.045+vSpeed*.16+uTime*.012;
+    vec3 nacre=film(opd);
+    vec3 col=vAlbedo*(.70+.48*diff);
+    col=mix(col,col*(.52+.92*nacre),clamp(uSheen,0.,2.)*(.30+.42*fres+.26*vGrad.z));
+    col+=spec*vec3(1.,.94,.98)*.85;                   // crisp glint on ridges
+    col+=fres*nacre*.30*uSheen;
+    float ring=.5+.5*sin(vR*30.-uTime*6.5);           // breath/bass ring, scaled by Pulse slider
+    col+=ring*uPulseAmt*vec3(.30,.13,.36);
+    // Mandala sequencer playhead: bright wedge + decay-length comet trail.
+    float pd=abs(mod(vAngle-uPlayhead+3.14159,6.28318)-3.14159);
+    col+=exp(-pd*pd*110.)*uSeqGlow*vec3(.38,.22,.48);
+    float behind=mod(uPlayhead-vAngle,6.28318);
+    col+=exp(-behind/(.04+uSeqDecay*.9))*uSeqGlow*1.05*vec3(.30,.12,.46);
+    col+=step(uSeqThresh,vLum)*uSeqGlow*vec3(.07,.05,.005); // cells that can trigger stay lit
+    // Petal oscillator sector highlight.
+    float qd=abs(mod(vAngle-uPetalAngle+3.14159,6.28318)-3.14159);
+    col+=exp(-qd*qd*7.)*uPetalAmt*vec3(.34,.09,.20);
+    // Ring-clock ratio rings (1:2:4 radii family).
+    float rings=exp(-pow((vR-.25)*30.,2.))+exp(-pow((vR-.50)*30.,2.))+exp(-pow((vR-1.)*30.,2.));
+    col+=rings*uRingAmt*(.10+.55*uRingPulse)*vec3(.10,.28,.34);
+    col*=uGlow*(.30+.70*grout)*(.86+.14*uRelief*diff);
+    col=col/(col+.78)*1.62;                           // soft filmic shoulder, no clipping
+    c=vec4(col,1.);}`);                               // opaque material, no screen blend
+ const buf=(data)=>{const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);
+  gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);return b;};
+ const pos=[buf(seed.home),buf(seed.home)],vel=[buf(new Float32Array(N*4)),buf(new Float32Array(N*4))];
+ const home=buf(seed.home),col=buf(seed.col),mat=buf(seed.mat),grad=buf(seed.grad);
+ let cur=0,dpr=1,scale=[1,1],centerY=.08,shardPx=4;
+ const vao=(bindings)=>{const v=gl.createVertexArray();gl.bindVertexArray(v);
+  for(const[loc,b]of bindings){gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.enableVertexAttribArray(loc);
+   gl.vertexAttribPointer(loc,4,gl.FLOAT,false,0,0);}gl.bindVertexArray(null);return v;};
+ const updVAO=[vao([[0,pos[0]],[1,vel[0]],[2,home],[4,mat],[5,grad]]),
+               vao([[0,pos[1]],[1,vel[1]],[2,home],[4,mat],[5,grad]])];
+ const drawVAO=[vao([[0,pos[0]],[3,col],[4,mat],[5,grad],[7,vel[0]]]),
+                vao([[0,pos[1]],[3,col],[4,mat],[5,grad],[7,vel[1]]])];
+ const U=(p,n)=>gl.getUniformLocation(p,n),tf=gl.createTransformFeedback();
+ function resize(d){dpr=d;canvas.width=Math.round(innerWidth*d);canvas.height=Math.round(innerHeight*d);
+  gl.viewport(0,0,canvas.width,canvas.height);
+  const h=slabHalfPx();
+  scale=[h/(innerWidth/2),h/(innerHeight/2)];
+  centerY=1-2*(slabCentre().y/innerHeight);
+  shardPx=(h*2)/seed.grid*1.55*d;}
+ return {kind:'webgl2-transform-feedback',canvas,resize,
+  frame(t,dt){const nxt=1-cur;
+   gl.useProgram(update);gl.bindVertexArray(updVAO[cur]);
+   gl.uniform1f(U(update,'uDt'),dt);gl.uniform1f(U(update,'uTime'),t);
+   gl.uniform1f(U(update,'uTouch'),touch.amt);gl.uniform2f(U(update,'uPointer'),touch.x,touch.y);
+   gl.uniform2f(U(update,'uPointerVel'),touch.vx,touch.vy);
+   gl.uniform1f(U(update,'uBass'),env.bass);gl.uniform1f(U(update,'uMid'),env.mid);
+   gl.uniform1f(U(update,'uSpring'),eff.spring);
+   gl.uniform1f(U(update,'uSwirl'),reduced?eff.swirl*.25:eff.swirl);
+   gl.uniform1f(U(update,'uPulse'),eff.pulse);gl.uniform1f(U(update,'uDamp'),Math.exp(-2.4*dt));
+   gl.uniform1f(U(update,'uRelief'),eff.relief);
+   gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK,tf);
+   gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER,0,pos[nxt]);
+   gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER,1,vel[nxt]);
+   gl.enable(gl.RASTERIZER_DISCARD);gl.beginTransformFeedback(gl.POINTS);
+   gl.drawArrays(gl.POINTS,0,N);gl.endTransformFeedback();gl.disable(gl.RASTERIZER_DISCARD);
+   gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER,0,null);
+   gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER,1,null);
+   gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK,null);cur=nxt;
+   gl.clearColor(0,0,0,0);gl.clearDepth(1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LESS);gl.disable(gl.BLEND);
+   gl.useProgram(draw);gl.bindVertexArray(drawVAO[cur]);
+   gl.uniform2f(U(draw,'uScale'),scale[0],scale[1]);gl.uniform1f(U(draw,'uCenterY'),centerY);
+   gl.uniform1f(U(draw,'uZoom'),touch.zoom);gl.uniform1f(U(draw,'uShardPx'),shardPx);
+   gl.uniform1f(U(draw,'uGlow'),eff.glow);gl.uniform1f(U(draw,'uSheen'),eff.sheen);
+   gl.uniform1f(U(draw,'uRelief'),eff.relief);
+   gl.uniform1f(U(draw,'uPulseAmt'),Math.min(1.6,env.bass*eff.pulse));
+   gl.uniform1f(U(draw,'uPlayhead'),seqVisual.playhead);
+   gl.uniform1f(U(draw,'uSeqGlow'),seqVisual.glow*(reduced?.45:1));
+   gl.uniform1f(U(draw,'uSeqThresh'),eff.seqThresh??params.seqThresh);
+   gl.uniform1f(U(draw,'uSeqDecay'),eff.seqDecay??params.seqDecay);
+   gl.uniform1f(U(draw,'uPetalAngle'),state.petal.angle);
+   gl.uniform1f(U(draw,'uPetalAmt'),(eff.petalVoice??params.petalVoice)*state.petal.excitation);
+   gl.uniform1f(U(draw,'uRingAmt'),eff.ringClock??params.ringClock);
+   gl.uniform1f(U(draw,'uRingPulse'),ringPulse);
+   gl.uniform1f(U(draw,'uTime'),t);
+   gl.drawArrays(gl.POINTS,0,N);gl.bindVertexArray(null);gl.disable(gl.DEPTH_TEST);},
+  dispose(){canvas.remove();}};
+}
+
+let engine=null;
+async function initEngine(){
+ const old=engine;if(old)old.dispose();
+ const canvas=document.createElement('canvas');canvas.id='glCanvas';
+ $('stage').insertBefore(canvas,$('snapshot'));
+ const force=qs.get('force');
+ if(force==='webgpu'&&navigator.gpu){
+  try{const adapter=await navigator.gpu.requestAdapter();
+   if(!adapter)throw new Error('no WebGPU adapter');
+   engine=await Promise.race([webgpuEngine(canvas),new Promise((_,rej)=>setTimeout(()=>rej(new Error('webgpu init timeout')),7000))]);}
+  catch(e){state.errors.push('webgpu: '+e.message);canvas.remove();
+   const c2=document.createElement('canvas');c2.id='glCanvas';
+   $('stage').insertBefore(c2,$('snapshot'));engine=webgl2Engine(c2);}
+ }else engine=webgl2Engine(canvas);
+ state.backend=engine.kind;state.count=seed.count;state.grid=seed.grid;
+ $('backendNote').textContent=engine.kind==='webgpu-tsl'
+  ?`WebGPU TSL compute: ${seed.count.toLocaleString()} nacre shards (${seed.grid}×${seed.grid}) in vec4 storage buffers, zero CPU readback. No image layer — the shards are the mandala.`
+  :`${seed.count.toLocaleString()} nacre shards (${seed.grid}×${seed.grid}) simulated on GPU. No image layer — the shards are your mandala. (WebGPU/TSL path: add ?force=webgpu)`;
+ resizeAll();publishState();
+}
+
+/* ---------- Echo effects: fed ONLY by the material canvas ----------
+   Hydra source is the shard canvas; the built-in fallback uploads the shard
+   canvas as its texture. Neither ever sees the artwork file. The echo is
+   screened IN FRONT of the material at the user's hydraMix — behind the
+   opaque slab it was invisible and read as unwired controls. */
+let hydra=null,fxFallback=null;
+const segments=()=>state.audio?Math.round(4+env.mid*10):Math.round(eff.kaleid);
+async function initEffects(){
+ if(qs.get('hydra')==='on'){
+  try{
+   await new Promise((res,rej)=>{const s=document.createElement('script');
+    s.src='https://cdn.jsdelivr.net/npm/hydra-synth@1.3.29/dist/hydra-synth.min.js';s.onload=res;s.onerror=()=>rej(new Error('hydra script failed to load'));
+    setTimeout(()=>rej(new Error('hydra load timeout')),5000);document.head.append(s);});
+   hydra=new window.Hydra({canvas:$('hydraCanvas'),makeGlobal:false,detectAudio:false,autoLoop:false,
+    width:Math.round(innerWidth*.75),height:Math.round(innerHeight*.75)});
+   const h=hydra.synth;
+   h.s0.init({src:engine.canvas});state.hydraSource='material-canvas-only';
+   h.src(h.s0).kaleid(()=>segments())
+     .modulate(h.osc(4,.3).kaleid(8),.05).saturate(1.25)
+     .colorama(()=>eff.colorama)
+     .blend(h.src(h.o0).scale(1.012).rotate(.0015),()=>eff.feedback)
+     .brightness(-.10).contrast(1.05).out(h.o0);
+   h.render(h.o0);state.effects='hydra-material-echo';
+   $('fxCanvas').style.display='none';publishState();return;
+  }catch(e){state.errors.push('hydra: '+e.message);hydra=null;$('hydraCanvas').style.display='none';}
+ }else $('hydraCanvas').style.display='none';
+ fxFallback=echoFallback($('fxCanvas'));state.effects='builtin-material-echo';publishState();
+}
+function echoFallback(canvas){
+ const gl=canvas.getContext('webgl2',{preserveDrawingBuffer:true,alpha:true});
+ if(!gl)return null;
+ const vs=`#version 300 es\nlayout(location=0) in vec2 p;out vec2 vUv;
+  void main(){vUv=p*.5+.5;gl_Position=vec4(p,0.,1.);}`;
+ const fs=`#version 300 es\nprecision highp float;in vec2 vUv;out vec4 c;
+  uniform sampler2D uSrc,uPrev;uniform float uTime,uSeg,uDecay,uColorama,uAspect;
+  vec3 hue(vec3 col,float a){float co=cos(a),si=sin(a);
+   mat3 m=mat3(.299+.701*co+.168*si,.587-.587*co+.330*si,.114-.114*co-.5*si,
+    .299-.299*co-.328*si,.587+.413*co+.035*si,.114-.114*co+.292*si,
+    .299-.3*co+1.25*si,.587-.588*co-1.05*si,.114+.886*co-.203*si);return m*col;}
+  vec2 kaleid(vec2 uv,float n){vec2 ctr=vec2(.5,.54);vec2 p=uv-ctr;p.x*=uAspect;
+   float r=length(p),a=atan(p.y,p.x);float seg=6.28318/n;
+   a=abs(mod(a,seg)-seg*.5);p=vec2(cos(a),sin(a))*r;p.x/=uAspect;return p+ctr;}
+  void main(){vec3 base=texture(uSrc,kaleid(vUv,uSeg)).rgb;
+   base=hue(base,uColorama*3.14159+uTime*.04);
+   float bl=dot(base,vec3(.299,.587,.114));
+   base=mix(vec3(bl),base,1.+uColorama*1.1);          // colorama saturates as it hue-rotates
+   vec2 puv=(vUv-vec2(.5,.54))*.970+vec2(.5,.54);
+   float ca=cos(.006),sa=sin(.006);
+   puv=mat2(ca,-sa,sa,ca)*(puv-vec2(.5,.54))+vec2(.5,.54);
+   vec3 prev=texture(uPrev,puv).rgb;
+   vec3 col=mix(base,prev,uDecay)*(.82+.34*uDecay);   // feedback brightens its own trails
+   float lum=dot(col,vec3(.299,.587,.114)); // AGC soft clamp, no white-out
+   col=col*.58/(1.+max(0.,lum-.80)*1.7);
+   c=vec4(col,clamp(lum*1.45,0.,1.));}`;
+ const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);return o;};
+ const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,vs));
+ gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(pr);gl.useProgram(pr);
+ const quad=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,quad);
+ gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+ gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+ const tex=()=>{const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);return t;};
+ const srcTex=tex();const srcCanvas=document.createElement('canvas');srcCanvas.width=256;srcCanvas.height=554;
+ let W=2,H=2,cur=0,frameNo=0;const fbs=[null,null],texs=[tex(),tex()];
+ function alloc(){W=Math.max(2,Math.round(innerWidth*.5));H=Math.max(2,Math.round(innerHeight*.5));
+  canvas.width=W*2;canvas.height=H*2;
+  for(let i=0;i<2;i++){gl.bindTexture(gl.TEXTURE_2D,texs[i]);
+   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,W,H,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+   fbs[i]=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fbs[i]);
+   gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,texs[i],0);}
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);}
+ const U=n=>gl.getUniformLocation(pr,n);
+ return {resize:alloc,frame(t){const nxt=1-cur;frameNo++;
+   // Upload the material canvas itself (every 2nd frame) — the only source.
+   if(frameNo%2===1&&engine){gl.bindTexture(gl.TEXTURE_2D,srcTex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+    try{const sx=srcCanvas.getContext('2d');sx.clearRect(0,0,256,554);sx.drawImage(engine.canvas,0,0,256,554);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,srcCanvas);}catch(e){}}
+   gl.bindFramebuffer(gl.FRAMEBUFFER,fbs[nxt]);gl.viewport(0,0,W,H);
+   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,srcTex);
+   gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,texs[cur]);
+   gl.uniform1i(U('uSrc'),0);gl.uniform1i(U('uPrev'),1);
+   gl.uniform1f(U('uTime'),t);gl.uniform1f(U('uSeg'),segments());
+   gl.uniform1f(U('uDecay'),eff.feedback);gl.uniform1f(U('uColorama'),eff.colorama);
+   gl.uniform1f(U('uAspect'),innerWidth/innerHeight);
+   gl.drawArrays(gl.TRIANGLES,0,3);
+   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,canvas.width,canvas.height);
+   gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,texs[nxt]);
+   gl.uniform1f(U('uDecay'),1); // blit feedback result
+   gl.drawArrays(gl.TRIANGLES,0,3);cur=nxt;}};
+}
+
+/* ---------- Audio input: mic / file -> FFT bands (local only) ---------- */
+let analyser=null,bandData=null,audioStream=null,audioEl=null;
+let qaEnv=null,qaFrozenT=null,qaPhysicsFrozen=false;
+function ensureAnalyser(){ensureAudio();
+ if(!analyser){analyser=audioCtx.createAnalyser();analyser.fftSize=2048;
+  analyser.smoothingTimeConstant=.72;bandData=new Uint8Array(analyser.frequencyBinCount);}return analyser;}
+function bands(){if(!analyser)return{bass:0,mid:0,treble:0};
+ analyser.getByteFrequencyData(bandData);
+ const avg=(a,b)=>{let s=0;for(let i=a;i<b;i++)s+=bandData[i];return s/((b-a)*255);};
+ return{bass:avg(1,12),mid:avg(12,90),treble:avg(90,320)};}
+$('micBtn').addEventListener('click',async e=>{const btn=e.currentTarget;
+ if(state.audio&&state.audioSource==='mic'){audioStream?.getTracks().forEach(t=>t.stop());
+  state.audio=false;state.audioSource='breath (no mic)';
+  btn.textContent='🎤 Mic';btn.setAttribute('aria-pressed','false');
+  showToast('Mic off — breath LFO is driving pulse/swirl/sheen.');publishState();return;}
+ try{ensureAudio();audioStream=await navigator.mediaDevices.getUserMedia({audio:true});
+  ensureAnalyser();audioCtx.createMediaStreamSource(audioStream).connect(analyser);
+  await audioCtx.resume();state.audio=true;state.audioSource='mic';
+  btn.textContent='🎤 Mic ✓';btn.setAttribute('aria-pressed','true');
+  activity();showToast('🎤 Mic live — B/M/T meters (top right) drive pulse, swirl, sheen.');}
+ catch(err){reportError('mic blocked',err);
+  showToast('⚠ Mic blocked ('+err.message+'). Breath LFO still drives the material.',5200);}
+ publishState();});
+$('audioFile').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;
+ try{ensureAudio();ensureAnalyser();audioEl?.pause();
+  audioEl=new Audio(URL.createObjectURL(f));audioEl.loop=true;
+  audioCtx.createMediaElementSource(audioEl).connect(analyser);analyser.connect(audioCtx.destination);
+  await audioCtx.resume();await audioEl.play();
+  state.audio=true;state.audioSource='file: '+f.name;
+  $('micBtn').textContent='🎤 Mic ✓';$('micBtn').setAttribute('aria-pressed','true');
+  activity();showToast('🎵 Playing '+f.name+' — meters drive the material.');}
+ catch(err){reportError('audio file',err);}
+ publishState();});
+
+/* ---------- Output: composite PNG / WebM, clean mode ---------- */
+function composite(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;
+ const x=c.getContext('2d');x.fillStyle='#050310';x.fillRect(0,0,w,h);
+ const g=x.createRadialGradient(w/2,h*.44,10,w/2,h*.44,Math.max(w,h)*.7);
+ g.addColorStop(0,'#241046');g.addColorStop(1,'#050310');x.fillStyle=g;x.fillRect(0,0,w,h);
+ try{x.drawImage(engine.canvas,0,0,w,h);}catch(e){}   // opaque material first
+ x.globalCompositeOperation='screen';x.globalAlpha=eff.hydraMix;
+ try{x.drawImage(hydra?$('hydraCanvas'):$('fxCanvas'),0,0,w,h);}catch(e){} // echo in front, as on screen
+ x.globalAlpha=1;x.globalCompositeOperation='source-over';
+ return c;}
+$('pngBtn').addEventListener('click',()=>{const a=document.createElement('a');
+ a.download='observatory-abalone.png';
+ a.href=composite(Math.round(innerWidth*2),Math.round(innerHeight*2)).toDataURL('image/png');a.click();});
+let recorder=null,recChunks=[],recCanvas=null;
+$('recBtn').addEventListener('click',e=>{
+ if(recorder){recorder.stop();recorder=null;e.currentTarget.setAttribute('aria-pressed','false');return;}
+ recCanvas=composite(540,960);
+ recorder=new MediaRecorder(recCanvas.captureStream(30),{mimeType:'video/webm'});
+ recChunks=[];recorder.ondataavailable=ev=>recChunks.push(ev.data);
+ recorder.onstop=()=>{const a=document.createElement('a');a.download='observatory-abalone.webm';
+  a.href=URL.createObjectURL(new Blob(recChunks,{type:'video/webm'}));a.click();};
+ recorder.start();e.currentTarget.setAttribute('aria-pressed','true');});
+$('cleanBtn').addEventListener('click',()=>{document.body.classList.add('clean');
+ $('panel').classList.remove('open');showToast('Clean view — ✕ Exit clean (top right) brings controls back.');});
+$('cleanExit').addEventListener('click',()=>{document.body.classList.remove('clean');activity();});
+addEventListener('keydown',e=>{activity();
+ if(e.key==='h'||e.key==='H')document.body.classList.toggle('clean');
+ if(e.key==='Escape')document.body.classList.remove('clean');});
+$('graphBtn').addEventListener('click',e=>{const open=$('panel').classList.toggle('open');
+ e.currentTarget.setAttribute('aria-pressed',String(open));});
+$('soundBtn').addEventListener('click',e=>{soundOn=!soundOn;activity();
+ if(soundOn){ensureAudio();testTone();showToast('🔊 Sound on — drag through the mandala, it sings pentatonic.');}
+ else showToast('🔇 Muted — tap Sound to turn tones back on.');
+ updateSoundState();});
+
+/* ---------- Presets / quality ---------- */
+const PRESETS={
+ abalone:{feedback:.35,kaleid:12,swirl:.55,colorama:.15,hydraMix:.26,glow:.90,sheen:.85,relief:1,spring:3.0,pulse:.8,seqBpm:96,seqSwing:.12,seqThresh:.52,seqDecay:.9,petalVoice:.6,ringClock:.5},
+ cybernetic:{feedback:.88,kaleid:6,swirl:1.25,colorama:.75,hydraMix:.50,glow:1.12,sheen:1.6,relief:1.6,spring:2.4,pulse:1.3,seqBpm:132,seqSwing:.05,seqThresh:.30,seqDecay:.45,petalVoice:.9,ringClock:.85},
+ still:{feedback:.08,kaleid:16,swirl:.08,colorama:.02,hydraMix:.12,glow:.82,sheen:.5,relief:.8,spring:4.5,pulse:.25,seqBpm:64,seqSwing:.20,seqThresh:.62,seqDecay:1.6,petalVoice:.35,ringClock:.3}};
+const PRESET_BLURB={abalone:'✦ Abalone — nacre sheen, gentle breath pulse',
+ cybernetic:'⚡ Cybernetic — hard feedback trails, hue-rotated echo, strong pulse',
+ still:'◉ Still — quiet material, faint echo, slow breath'};
+function syncPresetUI(){document.querySelectorAll('#presets button').forEach(x=>
+ x.setAttribute('aria-pressed',String(x.dataset.preset===state.preset)));$('preset').value=state.preset;}
+async function applyPreset(name,opts={}){state.preset=name;syncPresetUI();
+ Object.assign(params,PRESETS[name]||{});syncSliders();burstAmt=1;touch.amt=Math.max(touch.amt,.8);
+ if(opts.announce)showToast(PRESET_BLURB[name]||name);
+ if(opts.sound&&soundOn){ensureAudio();
+  const base=name==='cybernetic'?330:name==='still'?262:392;
+  playFreq(base,.12,0,'preset');playFreq(base*1.5,.10,.12,'preset');}
+ publishState();}
+function rebindHydraSource(){if(!hydra)return;try{hydra.synth.s0.init({src:engine.canvas});
+ state.hydraSource='material-canvas-only';}catch(e){}}
+$('preset').addEventListener('change',e=>{applyPreset(e.target.value,{announce:true,sound:true});activity();});
+document.querySelectorAll('#presets button').forEach(b=>b.addEventListener('click',()=>{
+ applyPreset(b.dataset.preset,{announce:true,sound:true});activity();}));
+function presetJSON(){return JSON.stringify({preset:state.preset,version:3,params},null,1);}
+function applyPresetJSON(text){let obj;try{obj=typeof text==='string'?JSON.parse(text):text;}
+ catch(e){reportError('preset JSON',e);return false;}
+ const src=obj.params||obj;let applied=0;
+ for(const[k,v]of Object.entries(src)){if(!(k in PARAM_DEFS))continue;
+  params[k]=validateParam(k,v);applied++;}
+ if(!applied){showToast('⚠ Preset JSON had no known parameters — nothing changed.');return false;}
+ state.preset='custom';syncSliders();burstAmt=1;
+ showToast(`Preset JSON applied — ${applied} typed parameters live.`);publishState();return true;}
+$('presetCopy').addEventListener('click',async()=>{const j=presetJSON();
+ $('presetJson').value=j;
+ try{await navigator.clipboard.writeText(j);showToast('Preset JSON copied — paste it anywhere to recall this exact tuning.');}
+ catch(e){showToast('Preset JSON is in the box below — copy it manually.');}});
+$('presetApply').addEventListener('click',()=>applyPresetJSON($('presetJson').value));
+$('seqBtn').addEventListener('click',e=>{state.seq.on=!state.seq.on;
+ e.currentTarget.textContent=state.seq.on?'▶ Sequencer on':'⏸ Sequencer off';
+ e.currentTarget.setAttribute('aria-pressed',String(state.seq.on));
+ if(state.seq.on){seqTransport.nextStepTime=performance.now()/1000+.05;ensureAudio();}
+ showToast(state.seq.on?'▶ Sequencer on — playhead sweeps her rings, bright cells sing.'
+  :'⏸ Sequencer off — playhead parked, drag still excites petal voices.');
+ activity();publishState();});
+$('quality').addEventListener('change',async e=>{
+ seed=await buildSeed(+e.target.value);await initEngine();rebindHydraSource();});
+
+/* ---------- Mandala sequencer + ring clock ----------
+   Transport: 16 petal-steps/bar, 4 ring-tracks. Lookahead scheduler
+   (25ms tick, 120ms horizon) maps performance-clock step times onto the
+   AudioContext clock, so notes are sample-scheduled ahead while the visual
+   playhead runs from load, before audio unlock. Swing delays odd steps. */
+const seqVisual={playhead:Math.PI/2,glow:.55,env:0};
+const seqTransport={step:0,nextStepTime:performance.now()/1000+.1};
+let ringPulse=0,ringCooldown=0;
+function seqStepDur(){return 60/(eff.seqBpm||params.seqBpm||96)/2;} // 8th-note steps
+function scheduleStep(step,whenPerf){
+ state.seq.step=step;
+ if(!seed||!seed.cells)return;
+ const thresh=params.seqThresh;let fired=0;
+ const candidates=[0,1,2,3].map(ring=>({ring,cell:seed.cells[ring][step]}))
+  .filter(x=>x.cell.lum>=thresh).sort((a,b)=>b.cell.lum-a.cell.lum).slice(0,2);
+ for(const{ring,cell}of candidates){fired++;
+  const semis=PENTA[(ring*2+step)%PENTA.length]+(3-ring)*0; // inner rings higher via base below
+  const freq=(ring===0?392:ring===1?294:ring===2?220:165)*Math.pow(2,(semis%12)/12);
+  const gain=(.022+.07*cell.lum)*(0.3+0.7*(eff.petalVoice??.6));
+  excitePetal(cell.angle,cell.radius,.55);
+  if(soundOn&&audioCtx&&audioCtx.state==='running'){
+   const delay=Math.max(0,whenPerf-performance.now()/1000);
+   playFreq(freq,gain,delay,'sequencer',{pan:Math.cos(cell.angle)*.8,
+    decay:params.seqDecay,...timbreFromColor([cell.r,cell.g,cell.b])});
+   state.seq.lastNote={ring,step,freq:Math.round(freq),lum:+cell.lum.toFixed(2),at:Date.now()};}
+ }
+ if(fired){state.seq.triggers+=fired;seqVisual.env=1;
+  burstAmt=Math.max(burstAmt,Math.min(.6,.22+.12*fired));}
+}
+setInterval(()=>{if(state.sleeping||qaEnv)return;ringClockTick();
+ if(!state.seq.on)return;
+ const horizon=performance.now()/1000+.12;
+ while(seqTransport.nextStepTime<horizon){
+  const step=seqTransport.step%16;
+  const swingDelay=(step%2===1)?(params.seqSwing||0)*seqStepDur():0;
+  state.seq.swingDelayMs=Math.round((params.seqSwing||0)*seqStepDur()*1000);
+  state.seq.totalSteps=seqTransport.step+1;
+  scheduleStep(step,seqTransport.nextStepTime+swingDelay);
+  seqTransport.nextStepTime+=seqStepDur();seqTransport.step++;}
+},25);
+function ringClockTick(){const now=performance.now()/1000;
+ const bar=60/(params.seqBpm||96)*4,ph=(now%bar)/bar*6.28318;
+ const strength=Math.max(0,Math.cos(ph))*Math.max(0,Math.cos(ph*1.5))*Math.max(0,Math.cos(ph*5/3));
+ state.ringClock.strength=+strength.toFixed(3);
+ if(strength>.86&&now>ringCooldownUntil&&(eff.ringClock??params.ringClock)>.02){
+  ringCooldownUntil=now+bar*.5;ringPulse=1;state.ringClock.alignments++;
+  if(soundOn&&audioCtx&&audioCtx.state==='running')
+   playFreq(1046,.05*(eff.ringClock??.5),0,'ring-clock',{wave:'sine',decay:1.8});}}
+let ringCooldownUntil=0;
+function updateSeqVisual(t,dt){
+ // Playhead angle from transport phase (clockwise from top).
+ const dur=seqStepDur(),now=performance.now()/1000;
+ const stepsFloat=seqTransport.step-(seqTransport.nextStepTime-now)/dur;
+ const phase=((stepsFloat%16)+16)%16/16;
+ seqVisual.playhead=Math.PI/2-phase*6.28318;
+ state.seq.playhead=+seqVisual.playhead.toFixed(3);
+ seqVisual.env*=Math.exp(-dt/(.2+(params.seqDecay||.9)*.55));
+ seqVisual.glow=state.seq.on?.55+.45*seqVisual.env:.18;
+ state.petal.excitation*=Math.exp(-dt/1.1);
+ ringPulse*=Math.exp(-dt*1.4); // alignment detection: ringClockTick() on scheduler interval
+}
+
+/* ---------- Shytech idle: snapshot, suspend compute, wake on input ---------- */
+let raf=0,running=false;
+const idle=new ShytechIdle({idleMs:+(qs.get('idle')||120000),
+ onSleep(){state.sleeping=true;running=false;cancelAnimationFrame(raf);
+  try{$('snapshot').src=composite(Math.round(innerWidth),Math.round(innerHeight))
+   .toDataURL('image/webp',.85);$('snapshot').style.display='block';}catch(e){}
+  $('wakeHint').classList.add('show');
+  publishState();},
+ onWake(){state.sleeping=false;$('snapshot').style.display='none';$('wakeHint').classList.remove('show');
+  showToast('Awake — drag through it, it sings.');
+  if(!running){running=true;last=performance.now();raf=requestAnimationFrame(loop);}publishState();}});
+function activity(){idle.activity();}
+addEventListener('pointerdown',activity);addEventListener('keydown',activity);
+addEventListener('wheel',activity,{passive:true});addEventListener('touchstart',activity,{passive:true});
+addEventListener('pointermove',e=>{if(e.buttons)activity();},{passive:true});
+$('wakeHint').addEventListener('click',activity);
+
+/* ---------- Main loop + telemetry + adaptive DPR ---------- */
+const telemetry=new Telemetry();let last=performance.now(),t0=last,teleAt=0;
+function resizeAll(){const dpr=Math.min(devicePixelRatio||1,telemetry.dprCap);
+ state.dpr=+dpr.toFixed(2);engine&&engine.resize(dpr);fxFallback&&fxFallback.resize();
+ if(hydra&&hydra.synth.setResolution)try{hydra.synth.setResolution(
+  Math.round(innerWidth*.75),Math.round(innerHeight*.75));}catch(e){}}
+addEventListener('resize',resizeAll);
+function loop(now){if(!running)return;raf=requestAnimationFrame(loop);
+ const dtMs=now-last;last=now;const dt=Math.min(.05,dtMs/1000),t=(now-t0)/1000;
+ const raw=bands();let b=raw;
+ if(qaEnv){b=qaEnv;}
+ else if(!state.audio){/* Breath LFO: with no mic/file the instrument still
+   breathes, so Pulse/Swirl/Sheen/Glow are visibly wired at all times.
+   Bass ~0.42Hz swell, mid/treble incommensurate so it never loops obviously. */
+  const amp=reduced?.45:1;
+  b={bass:Math.pow(.5+.5*Math.sin(t*2.4),2)*.62*amp,
+     mid:(.5+.5*Math.sin(t*1.53+1.2))*.45*amp,
+     treble:(.5+.5*Math.sin(t*3.7+2.1))*.4*amp};
+  state.breath=+b.bass.toFixed(3);}
+ env=modulation.feed(b,dt);burstAmt*=Math.exp(-dt*2.2);
+ env.bass=Math.min(1.15,env.bass+(qaEnv?0:burstAmt*.45));eff=modulation.evaluate(params,env);
+ state.bands={bass:+b.bass.toFixed(3),mid:+b.mid.toFixed(3),treble:+b.treble.toFixed(3)};
+ if(state.audio&&Math.max(raw.bass,raw.mid,raw.treble)>.04)idle.lastActivity=now;
+ if($('panel').classList.contains('open')||recorder)idle.lastActivity=now; // never sleep mid-tune/record
+ if(touch.down){touch.amt*=Math.exp(-dt*.6);}
+ else if(qaEnv){touch.amt*=Math.exp(-dt*3);}
+ else{/* Continuous gentle motion: a slow autonomous stir orbit keeps the
+   material alive and the echo trailing; real touch overrides instantly. */
+  const target=reduced?.07:.14+.18*Math.min(1,eff.swirl);
+  touch.x=Math.sin(t*.37)*.95;touch.y=Math.cos(t*.29)*.8;
+  touch.vx=Math.cos(t*.37)*.35;touch.vy=-Math.sin(t*.29)*.23;
+  touch.amt+=(target-touch.amt)*Math.min(1,dt*1.6);}
+ touch.vx*=Math.exp(-dt*(touch.down?5:.4));touch.vy*=Math.exp(-dt*(touch.down?5:.4));
+ state.touch={x:+touch.x.toFixed(2),y:+touch.y.toFixed(2),amt:+touch.amt.toFixed(2)};
+ const tEff=qaEnv?(qaFrozenT??t):t;
+ if(qaEnv){seqVisual.playhead=.7;seqVisual.glow=.85;state.petal.angle=.6;
+  state.petal.excitation=.85;ringPulse=.7;}
+ else updateSeqVisual(t,dt);
+ engine.frame(tEff,qaPhysicsFrozen?0:dt);
+ const fx=hydra?$('hydraCanvas'):$('fxCanvas');fx.style.opacity=eff.hydraMix;
+ if(hydra){try{hydra.tick(dtMs);}catch(e){}}
+ else if(fxFallback)fxFallback.frame(tEff);
+ if(recorder&&recCanvas){const x=recCanvas.getContext('2d');
+  x.drawImage(composite(540,960),0,0);}
+ const tele=telemetry.frame(dtMs);
+ if(now-teleAt>250){teleAt=now;state.fps=tele.fps;state.frameMs=tele.frameMs;
+  $('telemetry').innerHTML=`${state.backend.replace('transform-feedback','TF')}<br>${state.grid}×${state.grid} shards · ${tele.fps} fps<br>`+
+   `echo front · DPR ${state.dpr} · ♪ ${state.soundState.split(' ')[0]}${state.sleeping?' · resting':''}`;
+  $('meterSrc').textContent=state.audioSource;
+  $('mBass').style.transform=`scaleX(${Math.min(1,env.bass)})`;
+  $('mMid').style.transform=`scaleX(${Math.min(1,env.mid)})`;
+  $('mTreble').style.transform=`scaleX(${Math.min(1,env.treble)})`;
+  if(Math.abs(tele.dprCap-state.dpr)>.01&&tele.dprCap<(devicePixelRatio||1))resizeAll();
+  publishState();}
+ idle.check(now);
+}
+
+/* ---------- Typed public API (testable without UI) ---------- */
+window.__observatory={version:'3.1.0',unlockAudio:()=>{ensureAudio();return state.soundState;},toneAt:(x,y)=>tone({x,y},{force:true,velocity:.8}),graph:{nodes:NODES,edges:EDGES},
+ getState:()=>({...state,params:{...params},effective:{...eff},envelopes:{...env}}),
+ setParam(id,value){params[id]=validateParam(id,value);syncSliders();state.lastParam=id;paramImpulse(id);return params[id];},
+ setModulationAmount:(i,a)=>modulation.setAmount(i,a),
+ applyPreset,presetJSON,applyPresetJSON,
+ qaFreeze(env,freezePhysics){qaEnv=env;qaPhysicsFrozen=!!freezePhysics;qaFrozenT=null;
+  requestAnimationFrame(()=>{qaFrozenT=(performance.now()-t0)/1000;});return 'frozen';},
+ qaUnfreeze(){qaEnv=null;qaFrozenT=null;qaPhysicsFrozen=false;return 'live';},snapshot:()=>composite(720,1280).toDataURL('image/png')};
+
+/* ---------- Boot ---------- */
+(async()=>{try{
+ if(qs.get('count'))$('quality').value=qs.get('count');
+ seed=await buildSeed(+$('quality').value);
+ Object.assign(params,PRESETS[state.preset]||{});syncSliders();syncPresetUI();updateSoundState();
+ await initEngine();await initEffects();resizeAll();
+ if(qs.get('hud')==='0')document.body.classList.add('clean');
+ if(qs.get('panel')==='1'){$('panel').classList.add('open');$('graphBtn').setAttribute('aria-pressed','true');}
+ running=true;last=performance.now();raf=requestAnimationFrame(loop);publishState();
+ // Incentive on arrival: one breath burst; the autonomous stir orbit and
+ // breath LFO keep it moving gently from here (no demo-then-static).
+ burstAmt=1;touch.amt=.9;
+}catch(e){reportError('boot',e);state.backend='failed';
+ $('telemetry').textContent='Could not start: '+e.message;$('sub').textContent='Could not start: '+e.message+' — tap to retry.';addEventListener('pointerdown',()=>location.reload(),{once:true});publishState();}})();
+</script></body></html>
