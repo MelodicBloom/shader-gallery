@@ -1,0 +1,221 @@
+{
+  "bootErrors": [],
+  "rmse": {
+    "rmse": 0.0016082881711497392,
+    "rmseFlip": 0.0016082881711497392,
+    "rmseRaw": 0.1771079643473127,
+    "format": "rgba16f",
+    "steps": 220,
+    "n": 128,
+    "seed": "cpu-upload"
+  },
+  "mobile": {
+    "tag": "390x844",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "consoleErrors": [],
+    "failed": [],
+    "idle": {
+      "meanLuminance": 57.69027088267258,
+      "meanSaturation": 0.6470610941536864,
+      "clippedShare": 0,
+      "meanHue": 253.27241216867927,
+      "samples": 329160
+    },
+    "presets": {
+      "turing-coral": {
+        "meanLuminance": 58.09828267894444,
+        "meanSaturation": 0.6468569319366545,
+        "clippedShare": 0,
+        "meanHue": 253.36615543199548,
+        "samples": 128710
+      },
+      "amber-lens": {
+        "meanLuminance": 44.752480082362844,
+        "meanSaturation": 0.5295988440792778,
+        "clippedShare": 0,
+        "meanHue": 326.41041924507977,
+        "samples": 128710
+      },
+      "noir-print": {
+        "meanLuminance": 64.68867779060642,
+        "meanSaturation": 0.26597133648411525,
+        "clippedShare": 0,
+        "meanHue": 261.2001061501777,
+        "samples": 82290
+      },
+      "liquid-film": {
+        "meanLuminance": 60.086120298519816,
+        "meanSaturation": 0.6460192935488844,
+        "clippedShare": 0,
+        "meanHue": 258.03541160559104,
+        "samples": 46368
+      }
+    },
+    "touchCollapsed": {
+      "visible": 1,
+      "small": []
+    },
+    "touchOpen": {
+      "visible": 71,
+      "small": []
+    },
+    "uiCollapsed": 0.06635071090047394,
+    "uiOpen": 0.13477488151658767,
+    "rdLive": {
+      "packed": false,
+      "size": {
+        "width": 384,
+        "height": 831
+      },
+      "caps": {
+        "colorFloat": true,
+        "colorHalf": true,
+        "renderable": true,
+        "linear": true
+      },
+      "steps": 8
+    },
+    "rdBypass": 0,
+    "tabHide": {
+      "framesBeforeHide": 128,
+      "framesAfterHide": 128,
+      "paused": true
+    },
+    "contextLoss": {
+      "lostOk": true,
+      "afterLoss": {
+        "frameIndex": 141,
+        "timeSec": 5.882999999999993,
+        "dpr": 0.75,
+        "hidden": false,
+        "lost": false,
+        "paused": false,
+        "width": 293,
+        "height": 633,
+        "rafActive": true
+      }
+    },
+    "audio": {
+      "hasAudio": true,
+      "decode": false
+    },
+    "shots": {
+      "idlePath": "/opt/cursor/artifacts/shader-stack-390x844-idle.png",
+      "stirPath": "/opt/cursor/artifacts/shader-stack-390x844-stir.png",
+      "openPath": "/opt/cursor/artifacts/shader-stack-390x844-inspector.png",
+      "scrubPath": "/opt/cursor/artifacts/shader-stack-390x844-scrub.png"
+    }
+  },
+  "retina": {
+    "tag": "780x1688",
+    "viewport": {
+      "width": 780,
+      "height": 1688
+    },
+    "consoleErrors": [],
+    "failed": [],
+    "idle": {
+      "meanLuminance": 57.69027088267258,
+      "meanSaturation": 0.6470610941536864,
+      "clippedShare": 0,
+      "meanHue": 253.27241216867927,
+      "samples": 329160
+    },
+    "presets": {
+      "turing-coral": {
+        "meanLuminance": 58.05371131532863,
+        "meanSaturation": 0.6473305942594305,
+        "clippedShare": 0,
+        "meanHue": 253.3711162771055,
+        "samples": 185153
+      },
+      "amber-lens": {
+        "meanLuminance": 44.70644261125211,
+        "meanSaturation": 0.5297553808859714,
+        "clippedShare": 0,
+        "meanHue": 326.4373191135819,
+        "samples": 185153
+      },
+      "noir-print": {
+        "meanLuminance": 64.69622792409572,
+        "meanSaturation": 0.26590900192024786,
+        "clippedShare": 0,
+        "meanHue": 261.19895612338973,
+        "samples": 185153
+      },
+      "liquid-film": {
+        "meanLuminance": 59.95996603260453,
+        "meanSaturation": 0.6463444812197335,
+        "clippedShare": 0,
+        "meanHue": 258.0656733913021,
+        "samples": 185153
+      }
+    },
+    "touchCollapsed": {
+      "visible": 68,
+      "small": []
+    },
+    "touchOpen": {
+      "visible": 97,
+      "small": []
+    },
+    "uiCollapsed": 0.37435897435897436,
+    "uiOpen": 0.37435897435897436,
+    "rdLive": {
+      "packed": false,
+      "size": {
+        "width": 384,
+        "height": 831
+      },
+      "caps": {
+        "colorFloat": true,
+        "colorHalf": true,
+        "renderable": true,
+        "linear": true
+      },
+      "steps": 8
+    },
+    "rdBypass": 0,
+    "tabHide": {
+      "framesBeforeHide": 99,
+      "framesAfterHide": 99,
+      "paused": true
+    },
+    "contextLoss": {
+      "lostOk": true,
+      "afterLoss": {
+        "frameIndex": 105,
+        "timeSec": 4.25050399999999,
+        "dpr": 0.75,
+        "hidden": false,
+        "lost": false,
+        "paused": false,
+        "width": 585,
+        "height": 1266,
+        "rafActive": true
+      }
+    },
+    "audio": {
+      "hasAudio": true,
+      "decode": false
+    },
+    "shots": {
+      "idlePath": "/opt/cursor/artifacts/shader-stack-780x1688-idle.png",
+      "stirPath": "/opt/cursor/artifacts/shader-stack-780x1688-stir.png",
+      "openPath": "/opt/cursor/artifacts/shader-stack-780x1688-inspector.png",
+      "scrubPath": "/opt/cursor/artifacts/shader-stack-780x1688-scrub.png"
+    }
+  },
+  "audioResult": {
+    "info": {
+      "duration": 10,
+      "name": "tone-10s.wav"
+    },
+    "currentTime": 8.434649,
+    "duration": 10,
+    "usedDecodeAudioData": false
+  }
+}
