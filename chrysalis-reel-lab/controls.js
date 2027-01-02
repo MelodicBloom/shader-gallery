@@ -1,17 +1,17 @@
 // Chrysalis Reel Lab shared control deck — original code, Jennipher Laura / MelodicBloom
 (function(){
-const S=window.__lab={speed:1,hue:1,twist:0.35,glow:1,symmetry:12,lfoRate:0.35,lfoDepth:0.35,bass:0,mid:0,treble:0,level:0,beat:0,centroid:0,audioOn:false,t:0,quality:1};
+const S=window.__lab={speed:.8,hue:.45,twist:0.25,glow:.95,symmetry:12,lfoRate:0.22,lfoDepth:0.22,bass:0,mid:0,treble:0,level:0,beat:0,centroid:0,audioOn:false,t:0,quality:1};
 const ROOT=(location.pathname.includes('chrysalis-reel-lab')||location.pathname.includes('chrysalis-dither-shift'))?'../':'';
 const RL=ROOT+'chrysalis-reel-lab/';
-const scenes=[[RL+'index.html','All scenes'],[RL+'marble-voyage.html','Marble Voyage'],[RL+'tunnel.html','Fractal Tunnel'],[RL+'orb-fractal.html','Orb Fractal'],[RL+'petal-portals.html','Petal Portals'],[RL+'ribbon-reef.html','Ribbon Reef'],[RL+'mandala-planet.html','Mandala Planet'],[RL+'ferrofluid-bloom.html','Ferrofluid Bloom'],[RL+'solstice-fluid.html','Solstice Fluid'],[RL+'creature-stage.html','Creature Stage'],[RL+'nebula-zoom.html','Nebula Zoom'],[RL+'shader-stack.html','Shader Stack'],[ROOT+'chrysalis-dither-shift/index.html','Dither Shift']];
+const scenes=[[RL+'index.html','All scenes'],[RL+'marble-voyage.html','Marble Voyage'],[RL+'tunnel.html','Fractal Tunnel'],[RL+'orb-fractal.html','Orb Fractal'],[RL+'petal-portals.html','Petal Portals'],[RL+'ribbon-reef.html','Ribbon Reef'],[RL+'mandala-planet.html','Mandala Planet'],[RL+'ink-bloom.html','Ink Bloom'],[RL+'solstice-fluid.html','Solstice Fluid'],[RL+'creature-stage.html','Creature Stage'],[RL+'nebula-zoom.html','Nebula Zoom'],[RL+'shader-stack.html','Shader Stack'],[ROOT+'chrysalis-dither-shift/index.html','Dither Shift']];
 const here=location.pathname.includes('chrysalis-dither-shift')?ROOT+'chrysalis-dither-shift/index.html':RL+(location.pathname.split('/').pop()||'index.html');
 const css=document.createElement('style');css.textContent=`
-#lab{position:fixed;right:12px;top:12px;z-index:50;width:min(300px,86vw);background:#0d0a18d9;border:1px solid #ffffff33;border-radius:18px;padding:12px 14px;color:#f4eefc;font:600 12px system-ui;backdrop-filter:blur(12px);max-height:92vh;overflow:auto}
+#lab{position:fixed;right:12px;top:12px;z-index:50;width:min(280px,86vw);background:linear-gradient(160deg,#160d2ae6,#0a0618e6);border:1px solid #e8c87a38;border-radius:18px;padding:12px 14px;color:#f4eefc;font:600 12px system-ui;backdrop-filter:blur(14px);max-height:92vh;overflow:auto;box-shadow:0 18px 50px #000a}
 #lab h2{margin:0 0 8px;font:400 18px Georgia,serif}#lab label{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:5px 0}
 #lab input[type=range]{flex:1;accent-color:#e879c6;min-width:90px}#lab select{background:#1c1430;color:#fff;border:1px solid #ffffff44;border-radius:8px;padding:5px;max-width:170px}
-#lab .row{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}#lab button{background:#ffffff18;color:#fff;border:1px solid #ffffff44;border-radius:999px;padding:7px 11px;font:700 12px system-ui;cursor:pointer}
+#lab .row{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}#lab button{background:#ffffff18;color:#fff;border:1px solid #ffffff44;border-radius:999px;padding:10px 14px;min-height:44px;min-width:44px;font:700 12px system-ui;cursor:pointer}
 #lab button.on{background:#e879c6;color:#160a1c}#lab .val{width:34px;text-align:right;color:#f0b7d8}#labToggle{position:fixed;right:12px;top:12px;z-index:51}
-@media(max-width:640px){#lab{top:auto;bottom:12px;right:12px;left:12px;width:auto;max-height:46vh}}`;
+@media(max-width:640px){#lab{top:auto;bottom:12px;right:12px;left:12px;width:auto;max-height:52vh}}`;
 document.head.appendChild(css);
 const presets={
  'Calm Bloom':{speed:.45,hue:.5,twist:.15,glow:.9,symmetry:12,lfoRate:.18,lfoDepth:.2},
@@ -37,7 +37,10 @@ function sync(){sliders.forEach(s=>{const el=$('lab_'+s[0]);el.value=S[s[0]];$('
 sliders.forEach(s=>$('lab_'+s[0]).addEventListener('input',e=>{S[s[0]]=+e.target.value;$('labPreset').value='';sync()}));
 $('labPreset').onchange=e=>{const p=presets[e.target.value];if(p){Object.assign(S,p);sync()}};
 $('labScene').onchange=e=>location.href=e.target.value;
-$('labHide').onclick=()=>{panel.style.display='none';const b=document.createElement('button');b.id='labToggle';b.textContent='Controls';b.style.cssText='background:#0d0a18d9;color:#fff;border:1px solid #ffffff44;border-radius:999px;padding:9px 14px;font:700 12px system-ui';b.onclick=()=>{panel.style.display='';b.remove()};document.body.appendChild(b)};
+function labCollapse(){panel.style.display='none';if($('labToggle'))return;const b=document.createElement('button');b.id='labToggle';b.textContent='Controls';b.style.cssText='position:fixed;right:12px;top:12px;z-index:51;background:#160d2ad9;color:#f4eefc;border:1px solid #e8c87a55;border-radius:999px;padding:10px 16px;min-height:44px;min-width:44px;font:700 12px system-ui;backdrop-filter:blur(10px);cursor:pointer';b.onclick=()=>{panel.style.display='';b.remove()};document.body.appendChild(b)}
+$('labHide').onclick=labCollapse;
+// Art direction: the scene is the hero — deck starts collapsed on phones.
+if(innerWidth<640&&!new URLSearchParams(location.search).has('controls'))labCollapse();
 function canvas(){return document.querySelector('canvas')}
 $('labFull').onclick=()=>{const el=document.documentElement;document.fullscreenElement?document.exitFullscreen():el.requestFullscreen&&el.requestFullscreen()};
 $('labShare').onclick=async()=>{const q=new URLSearchParams({speed:S.speed,hue:S.hue,twist:S.twist,glow:S.glow,symmetry:S.symmetry,lfoRate:S.lfoRate,lfoDepth:S.lfoDepth});const url=location.origin+location.pathname+'?'+q;try{await navigator.clipboard.writeText(url);$('labStatus').textContent='Preset link copied.'}catch(e){$('labStatus').textContent=url}};

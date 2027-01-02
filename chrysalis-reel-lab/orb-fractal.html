@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><circle cx=%2250%22 cy=%2250%22 r=%2242%22 fill=%22%237c3aed%22/></svg>"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Chrysalis Orb Fractal 3D — Jennipher Laura</title>
 <style>body{margin:0;background:#05030d;color:#f4eefc;font-family:Georgia,serif;overflow:hidden}#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
 h1{position:fixed;top:16px;left:20px;margin:0;font-weight:400;font-size:clamp(28px,7vw,52px);text-shadow:0 2px 20px #000;z-index:3;pointer-events:none}
@@ -11,64 +11,84 @@ h1{position:fixed;top:16px;left:20px;margin:0;font-weight:400;font-size:clamp(28
 #load{position:fixed;inset:0;z-index:20;background:#05030d;display:grid;place-items:center;text-align:center}
 #load .ring{width:92px;height:92px;border-radius:50%;border:3px solid #ffffff22;border-top-color:#22d3ee;animation:sp 1s linear infinite;margin:0 auto 16px}
 @keyframes sp{to{transform:rotate(360deg)}}#cursor{position:fixed;width:26px;height:26px;border:2px solid #22d3ee;border-radius:50%;pointer-events:none;z-index:9;transform:translate(-50%,-50%);mix-blend-mode:screen}
-@media(max-width:640px){.ui{bottom:12px;max-height:38vh;overflow:auto}}</style>
+@media(max-width:640px){.ui{bottom:12px;max-height:52vh;overflow:auto;width:auto}.ui .body{display:none}.ui.open .body{display:block}.ui.open{width:min(340px,calc(100vw - 32px))}}#opticsToggle{background:none;border:1px solid #ffffff44;color:#fff;border-radius:999px;padding:7px 14px;font:700 12px system-ui;cursor:pointer}</style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"}}</script>
-<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script><script src="https://cdn.jsdelivr.net/npm/tone@15.1.22/build/Tone.js"></script></head><body>
+<script src="./vendor/gsap.min.js"></script><script src="https://cdn.jsdelivr.net/npm/tone@15.1.22/build/Tone.js"></script></head><body>
 <canvas id="gl" aria-label="3D glass orb cluster with dispersion and iridescence; tap orbs to ring and paint them"></canvas>
 <h1>Chrysalis<br>Orb Fractal</h1>
-<div class="ui"><label>Flow <input id="flow" type="range" min="0" max="2" step="0.01" value="1"></label>
+<div class="ui" id="ui"><button id="opticsToggle" aria-expanded="false">Optics</button><div class="body"><label>Flow <input id="flow" type="range" min="0" max="2" step="0.01" value="0.7"></label>
 <label>Hue race <input id="hue" type="range" min="0" max="2" step="0.01" value="1"></label>
 <label>Orb spread <input id="spread" type="range" min="0.4" max="1.7" step="0.01" value="1"></label>
-<label>Dispersion <input id="disp" type="range" min="0" max="14" step="0.1" value="7"></label>
+<label>Dispersion <input id="disp" type="range" min="0" max="10" step="0.1" value="4.5"></label>
 <div id="paints" aria-label="Paint palette"></div>
-<div id="hint">Drag to orbit · pinch to dolly · tap an orb to ring + paint it · double-tap resets</div></div>
+<div id="hint">Drag to orbit · pinch to dolly · tap an orb to ring + paint it · double-tap resets</div></div></div>
 <div id="cursor"></div>
 <div id="load"><div><div class="ring"></div><div>Loading Three.js optics…</div></div></div>
 <script>addEventListener('error',e=>{var l=document.getElementById('load');if(l&&l.style.display!=='none')l.innerHTML='<div style="padding:24px">Could not start: '+e.message+'</div>';});</script>
 <script type="module">
 import * as THREE from 'three';
-import {makeStage,mandalaTexture,Spring,tone,burst,ensureAudio,lab,PALETTE,reducedMotion} from './three-lab.js';
+import {makeStage,mandalaTexture,mandalaDiscTexture,mandalaArtTexture,Spring,tone,burst,ensureAudio,lab,PALETTE,reducedMotion} from './three-lab.js';
 // Orb Fractal 3D — MeshPhysicalMaterial transmission with IOR, thickness,
 // dispersion (Cauchy-style spectral split in the physical shader), iridescence
 // thin-film, clearcoat; spring-mass orb impulses; Tone pitch ∝ 1/radius.
 // Touch orbit/paint is scene-local; __lab audio only drives glow/bass pulse.
 const $=id=>document.getElementById(id);
-const {scene,camera,composer,bloomPass,grade,adapt,renderer}=makeStage($('gl'),{bloom:.45});
-scene.background=new THREE.Color(0x07030f);
-scene.add(new THREE.HemisphereLight(0xbfd8ff,0x2a1040,.7));
-const key=new THREE.DirectionalLight(0xfff1d6,2.6);key.position.set(5,8,6);key.castShadow=true;scene.add(key);
-const rim=new THREE.PointLight(0xe879c6,26,30);rim.position.set(-6,2,-4);scene.add(rim);
-const fill=new THREE.PointLight(0x22d3ee,18,30);fill.position.set(6,-3,5);scene.add(fill);
-// mandala backdrop + floor caustic disc + ribbons + dust
-const back=new THREE.Mesh(new THREE.PlaneGeometry(34,34),
- new THREE.MeshBasicMaterial({map:mandalaTexture(12,1024,275),transparent:true,opacity:.32}));
-back.position.z=-9;scene.add(back);
-const floor=new THREE.Mesh(new THREE.CircleGeometry(7.5,64),
- new THREE.MeshPhysicalMaterial({map:mandalaTexture(18,1024,210),roughness:.25,metalness:.1,clearcoat:1,transparent:true,opacity:.45}));
-floor.rotation.x=-Math.PI/2;floor.position.y=-3.6;floor.receiveShadow=true;scene.add(floor);
+const {scene,camera,composer,bloomPass,grade,adapt,renderer}=makeStage($('gl'),{bloom:.32,env:.55});
+scene.background=new THREE.Color(0x050310);scene.fog=new THREE.FogExp2(0x050310,.012);
+scene.add(new THREE.HemisphereLight(0xcfd8ff,0x1a0b30,.5));
+const key=new THREE.DirectionalLight(0xfff3e0,2.2);key.position.set(5,8,6);key.castShadow=true;
+key.shadow.mapSize.set(512,512);scene.add(key);
+const rim=new THREE.PointLight(0xe879c6,15,30);rim.position.set(-6,3,-4);scene.add(rim);
+const fill=new THREE.PointLight(0x22d3ee,10,30);fill.position.set(6,-2,5);scene.add(fill);
+// deep-space backdrop: faint mandala far behind + sparse dust + dark ground disc
+const back=new THREE.Mesh(new THREE.PlaneGeometry(46,46),
+ new THREE.MeshBasicMaterial({map:mandalaArtTexture('assets/mandala-hero.jpg',renderer),transparent:true,opacity:.04,depthWrite:false}));
+back.position.z=-15;scene.add(back);
+// no floor disc: scene background is the deep ground (no horizon silhouette)
+const shadowCatcher=new THREE.Mesh(new THREE.CircleGeometry(9,48),
+ new THREE.ShadowMaterial({opacity:.4}));
+shadowCatcher.rotation.x=-Math.PI/2;shadowCatcher.position.y=-5.08;shadowCatcher.receiveShadow=true;scene.add(shadowCatcher);
+// one hairline orbit ring — the only ribbon; calm, not scribble
 const ribbons=[];
-for(let r=0;r<3;r++){const pts=[];for(let i=0;i<=90;i++){const a=i/90*Math.PI*2;
-  pts.push(new THREE.Vector3(Math.cos(a)*(4.6+r*.55),Math.sin(a*3+r)*1.15,Math.sin(a)*(2.2+r*.4)-.6));}
- const tube=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts,true),180,.045,8,true),
-  new THREE.MeshStandardMaterial({color:PALETTE[r*2],emissive:PALETTE[r*2],emissiveIntensity:.65,roughness:.3}));
- scene.add(tube);ribbons.push(tube);}
-{const n=700,p=new Float32Array(n*3);for(let i=0;i<n;i++){p[i*3]=(Math.random()-.5)*20;p[i*3+1]=(Math.random()-.5)*12;p[i*3+2]=(Math.random()-.5)*10-1;}
+{const pts=[];for(let i=0;i<=120;i++){const a=i/120*Math.PI*2;
+  pts.push(new THREE.Vector3(Math.cos(a)*3.15,Math.sin(a)*.55,Math.sin(a)*1.7));}
+ const tube=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts,true),220,.011,6,true),
+  new THREE.MeshBasicMaterial({color:0xe8c87a,transparent:true,opacity:.12}));
+ tube.rotation.x=.32;scene.add(tube);ribbons.push(tube);}
+{const n=260,p=new Float32Array(n*3);for(let i=0;i<n;i++){p[i*3]=(Math.random()-.5)*18;p[i*3+1]=(Math.random()-.5)*14;p[i*3+2]=-Math.random()*8-1;}
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(p,3));
- scene.add(new THREE.Points(g,new THREE.PointsMaterial({color:0xe9d5ff,size:.05,transparent:true,opacity:.75,blending:THREE.AdditiveBlending})));}
-// orb cluster: golden-angle spiral, spring home + impulse offsets
-const group=new THREE.Group();scene.add(group);
-const orbs=[],bursts=[];const N=28;
-const sphereGeo=new THREE.SphereGeometry(1,48,32);
-for(let i=0;i<N;i++){const fi=i,ang=fi*2.39996,rad=.32+.34*Math.sqrt(fi);
- const home=new THREE.Vector3(Math.cos(ang)*rad,Math.sin(ang*1.3)*rad*.72,Math.sin(ang)*1.15);
- const r=.30+.34*Math.abs(Math.sin(fi*12.9))*(1-fi/(N*2.2));
- const mat=new THREE.MeshPhysicalMaterial({color:PALETTE[i%8],transmission:(i<3&&!renderer.software)?.85:0,transparent:true,opacity:i<3?1:.86,thickness:r*2.4,
-  roughness:.14,metalness:0,ior:1.52,dispersion:7,iridescence:.85,iridescenceIOR:1.32,
-  clearcoat:1,clearcoatRoughness:.08,emissive:PALETTE[i%8],emissiveIntensity:.025,
-  attenuationColor:new THREE.Color(PALETTE[i%8]),attenuationDistance:1.6}); // Beer-Lambert-ish absorption
+ scene.add(new THREE.Points(g,new THREE.PointsMaterial({color:0xd8ccf5,size:.04,transparent:true,opacity:.5})));}
+// orb cluster (UON benchmark): dense packed CLEAR glass spheres, internal
+// fractal core visible through transmission refraction, subtle spectral rim.
+// Body saturation <35%: colour lives in attenuation tint + core, not the shell.
+const group=new THREE.Group();group.position.y=.15;scene.add(group);
+const orbs=[],bursts=[];const N=34;
+const sphereGeo=new THREE.SphereGeometry(1,44,30);
+const coreTex=['assets/mandala-hero.jpg','assets/mandala-crystal.jpg','assets/mandala-lotus.jpg']
+ .map(u=>mandalaDiscTexture(u,renderer)); // her artwork inside the glass
+const TINTS=[0x8b5cf6,0x22d3ee,0xe879c6]; // attenuation only: violet/teal/rose
+let seed=7;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647;};
+const placed=[{p:new THREE.Vector3(-.15,.3,.95),r:.92}]; // hero orb, front
+for(let i=1;i<N;i++){const r=.3+.42*Math.pow(rnd(),1.4);let best=null,bestScore=-1;
+ for(let tries=0;tries<90;tries++){ // rejection-pack into a tall ellipsoid (phone frame)
+  const u=rnd()*2-1,th=rnd()*Math.PI*2,rr=Math.cbrt(rnd());
+  const cand=new THREE.Vector3(Math.cos(th)*Math.sqrt(1-u*u)*rr*2.05,u*rr*3.15,Math.sin(th)*Math.sqrt(1-u*u)*rr*1.2-.35);
+  let minD=1e9;for(const q of placed)minD=Math.min(minD,cand.distanceTo(q.p)-(r+q.r)*.82);
+  if(minD>bestScore){bestScore=minD;best=cand;}if(minD>0)break;}
+ placed.push({p:best,r});}
+placed.forEach(({p:home,r},i)=>{
+ const tint=TINTS[i%3];
+ const mat=new THREE.MeshPhysicalMaterial({color:0xffffff,transmission:.96,thickness:r*1.9,
+  roughness:.05,metalness:0,ior:1.52,dispersion:4.5,iridescence:.55,iridescenceIOR:1.32,
+  clearcoat:.7,clearcoatRoughness:.06,specularIntensity:1,envMapIntensity:1.15,
+  emissive:0x000000,emissiveIntensity:0,
+  attenuationColor:new THREE.Color(tint),attenuationDistance:5.5});
  const m=new THREE.Mesh(sphereGeo,mat);m.scale.setScalar(r);m.position.copy(home);
  m.castShadow=true;m.userData={i,r};group.add(m);
- orbs.push({m,home,r,off:new THREE.Vector3(),vel:new THREE.Vector3(),i});}
+ const core=new THREE.Mesh(new THREE.CircleGeometry(1,48),
+  new THREE.MeshBasicMaterial({map:coreTex[i%3],alphaTest:.45,side:THREE.DoubleSide}));
+ core.scale.setScalar(r*.64);core.position.copy(home);group.add(core);
+ orbs.push({m,core,home,r,off:new THREE.Vector3(),vel:new THREE.Vector3(),i,glow:0});});
 // paint palette
 let paint=PALETTE[1];
 PALETTE.forEach((c,i)=>{const b=document.createElement('button');b.style.background='#'+c.toString(16).padStart(6,'0');
@@ -76,7 +96,7 @@ PALETTE.forEach((c,i)=>{const b=document.createElement('button');b.style.backgro
  b.onclick=()=>{paint=c;document.querySelectorAll('#paints button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
   ensureAudio();tone(i,.6);};$('paints').appendChild(b);});
 // orbit spring + pinch dolly (touch channel, separate from audio)
-let yaw=0,pitch=.12,yawV=0,pitchV=0,dolly=13.5,dollyT=13.5,dragging=false,lx=0,ly=0,downAt=0,moved=0;
+let yaw=0,pitch=.06,yawV=0,pitchV=0,dolly=11.6,dollyT=11.6,dragging=false,lx=0,ly=0,downAt=0,moved=0;
 const pointers=new Map();let pinchD=0;
 const cv=$('gl');
 cv.addEventListener('pointerdown',e=>{pointers.set(e.pointerId,[e.clientX,e.clientY]);dragging=true;moved=0;
@@ -85,14 +105,14 @@ cv.addEventListener('pointermove',e=>{const c=$('cursor');c.style.left=e.clientX
  grade.uniforms.uTouch.value.set(e.clientX/innerWidth,1-e.clientY/innerHeight);grade.uniforms.uTouchAmt.value=.7;
  if(!pointers.has(e.pointerId))return;pointers.set(e.pointerId,[e.clientX,e.clientY]);
  if(pointers.size===2){const [a,b]=[...pointers.values()];
-  const d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinchD)dollyT=THREE.MathUtils.clamp(dollyT*pinchD/d,6,17);pinchD=d;return;}
+  const d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinchD)dollyT=THREE.MathUtils.clamp(dollyT*pinchD/d,7,15);pinchD=d;return;}
  if(!dragging)return;const dx=e.clientX-lx,dy=e.clientY-ly;lx=e.clientX;ly=e.clientY;moved+=Math.abs(dx)+Math.abs(dy);
  yawV=dx*.00022;pitchV=dy*.00018;yaw+=dx*.005;pitch=THREE.MathUtils.clamp(pitch+dy*.004,-.9,.9);});
 const ray=new THREE.Raycaster(),ptr=new THREE.Vector2();let lastTap=0;
 cv.addEventListener('pointerup',e=>{pointers.delete(e.pointerId);pinchD=0;dragging=false;
  if(moved>8||performance.now()-downAt>320)return;
  const now=performance.now();
- if(now-lastTap<330){yaw=0;pitch=.12;dollyT=13.5;$('hint').textContent='View reset';}
+ if(now-lastTap<330){yaw=0;pitch=.06;dollyT=11.6;$('hint').textContent='View reset';}
  lastTap=now;
  ptr.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);ray.setFromCamera(ptr,camera);
  const hit=ray.intersectObjects(orbs.map(o=>o.m),false)[0];if(!hit)return;
@@ -100,44 +120,47 @@ cv.addEventListener('pointerup',e=>{pointers.delete(e.pointerId);pinchD=0;draggi
  // impulse away from camera + paint: material colour/attenuation/emissive
  const dir=o.m.position.clone().sub(camera.position).normalize();
  o.vel.addScaledVector(dir,2.6);o.vel.y+=.8;
- o.m.material.color.setHex(paint);o.m.material.attenuationColor.setHex(paint);
- o.m.material.emissive.setHex(paint);
- tone(Math.round(14-o.r*16),.85,'4n'); // smaller orb = higher pitch
+ o.m.material.attenuationColor.setHex(paint);o.m.material.attenuationDistance=1.1; // paint = deeper tint, still clear glass
+ tone(Math.round(14-o.r*16),.85,'4n');o.glow=1; // tap: rings + internal fractal brightens
  bursts.push(burst(scene,hit.point,paint,40,3));
  if(window.gsap)gsap.fromTo(o.m.scale,{x:o.r*1.3,y:o.r*1.3,z:o.r*1.3},{x:o.r,y:o.r,z:o.r,duration:.7,ease:'elastic.out(1,.35)'});
  $('hint').textContent='Orb '+(o.i+1)+' rings — painted';});
-cv.addEventListener('wheel',e=>{e.preventDefault();dollyT=THREE.MathUtils.clamp(dollyT+e.deltaY*.01,6,17);},{passive:false});
-const camSpring=new Spring(30,10);camera.position.set(0,1.4,13.5);camSpring.x.copy(camera.position);
+cv.addEventListener('wheel',e=>{e.preventDefault();dollyT=THREE.MathUtils.clamp(dollyT+e.deltaY*.01,7,15);},{passive:false});
+const camSpring=new Spring(30,10);camera.position.set(0,.8,11.6);camSpring.x.copy(camera.position);
 $('load').style.display='none';
-if(window.gsap&&!reducedMotion)gsap.from('h1',{y:-26,opacity:0,duration:.9,ease:'power3.out'});
+$('opticsToggle').onclick=()=>{const u=$('ui');u.classList.toggle('open');$('opticsToggle').setAttribute('aria-expanded',u.classList.contains('open'))};
+if(innerWidth>640)$('ui').classList.add('open');
+if(window.gsap&&!reducedMotion){gsap.ticker.lagSmoothing(0);gsap.from('h1',{y:-26,opacity:0,duration:.9,ease:'power3.out'});}
 window.__state={orbs:N,three:THREE.REVISION,get dolly(){return dolly}};
-const clock=new THREE.Clock();
+const clock={last:performance.now(),elapsedTime:0,getDelta(){const n=performance.now(),d=(n-this.last)/1000;this.last=n;this.elapsedTime+=d;return d;}};
 function frame(){requestAnimationFrame(frame);const dt=Math.min(clock.getDelta(),.05),t=clock.elapsedTime,L=lab();
  adapt(dt);const flow=+$('flow').value*(L.effSpeed||1),hue=+$('hue').value,spread=+$('spread').value;
  grade.uniforms.uTime.value=t;grade.uniforms.uBeat.value=L.beat||0;
- grade.uniforms.uGlow.value=.82+(L.effGlow-1)*.3;grade.uniforms.uHue.value=(hue-1)*.5+t*.02*(L.effHue||1);
- grade.uniforms.uTouchAmt.value*=.93;bloomPass.strength=.45+(L.bass||0)*1.1+(L.beat||0)*.4;
- if(!dragging&&!reducedMotion)yaw+=dt*.07*flow;
+ grade.uniforms.uGlow.value=.96+(L.effGlow-1)*.25;grade.uniforms.uHue.value=(hue-1)*.28+t*.0035*(L.effHue||1);
+ grade.uniforms.uTouchAmt.value*=.93;bloomPass.strength=.32+(L.bass||0)*.7+(L.beat||0)*.25;
+ if(!dragging&&!reducedMotion)yaw+=dt*.045*flow;
  yaw+=yawV*dt*60;pitch=THREE.MathUtils.clamp(pitch+pitchV*dt*60,-.9,.9);yawV*=.92;pitchV*=.92;
  dolly+=(dollyT-dolly)*Math.min(1,dt*5);
- const camT=new THREE.Vector3(Math.sin(yaw)*Math.cos(pitch)*dolly,Math.sin(pitch)*dolly+1.2,Math.cos(yaw)*Math.cos(pitch)*dolly);
- camera.position.copy(camSpring.step(camT,dt));camera.lookAt(0,0,-.4);
+ const camT=new THREE.Vector3(Math.sin(yaw)*Math.cos(pitch)*dolly,Math.sin(pitch)*dolly+.55,Math.cos(yaw)*Math.cos(pitch)*dolly);
+ camera.position.copy(camSpring.step(camT,dt));camera.lookAt(0,.1,-.3);
  const disp=+$('disp').value;
  for(const o of orbs){
   // spring home: F=-k·off-c·vel (k=42,c=6.5, underdamped ring)
   o.vel.addScaledVector(o.off,-42*dt).addScaledVector(o.vel,-6.5*dt);
   o.off.addScaledVector(o.vel,dt);
-  const bob=reducedMotion?0:Math.sin(t*1.3*flow+o.i*1.7)*.09;
+  const bob=reducedMotion?0:Math.sin(t*.9*flow+o.i*1.7)*.06;
   o.m.position.copy(o.home).multiplyScalar(spread).add(o.off);o.m.position.y+=bob;
+  o.core.position.copy(o.m.position);o.core.lookAt(camera.position);o.core.rotateZ(t*.05*flow+o.i);o.core.scale.setScalar(o.r*.64*(1+(L.bass||0)*.05));
+  o.glow=Math.max(0,o.glow-dt*.55);o.core.material.color.setScalar(.8+o.glow*1.1);
   const pulse=1+(L.bass||0)*.10+(L.beat||0)*.05;
   if(!window.gsap||!gsap.isTweening(o.m.scale))o.m.scale.setScalar(o.r*pulse);
   o.m.material.dispersion=disp*(1+(L.treble||0)*.8);
-  o.m.material.iridescence=.7+.3*Math.sin(t*.7+o.i);
+  o.m.material.iridescence=.5+.18*Math.sin(t*.5+o.i);
   o.m.rotation.y+=dt*.25*flow;}
  group.rotation.z=Math.sin(t*.18)*.05+(L.effTwist-.35)*.12;
- ribbons.forEach((r,i)=>{r.rotation.z=t*.05*(i+1)*flow;r.rotation.x=Math.sin(t*.3+i)*.14;});
- back.rotation.z=t*.015*flow;floor.rotation.z=t*.03*flow;
- rim.intensity=22+(L.bass||0)*70;fill.intensity=16+(L.mid||0)*54;
+ ribbons.forEach(r=>{r.rotation.z=t*.03*flow;});
+ back.rotation.z=t*.008*flow;
+ rim.intensity=15+(L.bass||0)*34;fill.intensity=10+(L.mid||0)*26;
  for(let i=bursts.length-1;i>=0;i--)if(!bursts[i].update(dt))bursts.splice(i,1);
  composer.render();}
 frame();
