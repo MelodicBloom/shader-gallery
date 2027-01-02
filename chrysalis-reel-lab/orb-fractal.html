@@ -2,7 +2,7 @@
 <title>Chrysalis Orb Fractal 3D — Jennipher Laura</title>
 <style>body{margin:0;background:#05030d;color:#f4eefc;font-family:Georgia,serif;overflow:hidden}#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
 h1{position:fixed;top:16px;left:20px;margin:0;font-weight:400;font-size:clamp(28px,7vw,52px);text-shadow:0 2px 20px #000;z-index:3;pointer-events:none}
-.ui{position:fixed;left:16px;bottom:16px;z-index:4;width:min(340px,calc(100vw - 32px));background:#0d0a18cc;border:1px solid #ffffff2a;border-radius:18px;padding:12px 16px;backdrop-filter:blur(10px);font:600 13px system-ui}
+.ui{display:none}
 .ui label{display:flex;justify-content:space-between;gap:12px;margin:6px 0}.ui input{flex:1;accent-color:#e879c6}
 #paints{display:flex;gap:8px;margin:10px 0 4px;flex-wrap:wrap}
 #paints button{width:34px;height:34px;border-radius:50%;border:2px solid #ffffff55;cursor:pointer}
@@ -42,7 +42,7 @@ const rim=new THREE.PointLight(0xe879c6,15,30);rim.position.set(-6,3,-4);scene.a
 const fill=new THREE.PointLight(0x22d3ee,10,30);fill.position.set(6,-2,5);scene.add(fill);
 // deep-space backdrop: faint mandala far behind + sparse dust + dark ground disc
 const back=new THREE.Mesh(new THREE.PlaneGeometry(46,46),
- new THREE.MeshBasicMaterial({map:mandalaArtTexture('assets/mandala-hero.jpg',renderer),transparent:true,opacity:.04,depthWrite:false}));
+ new THREE.MeshBasicMaterial({map:mandalaArtTexture('assets/mandala-hero.jpg',renderer),transparent:true,opacity:.14,depthWrite:false}));
 back.position.z=-15;scene.add(back);
 // no floor disc: scene background is the deep ground (no horizon silhouette)
 const shadowCatcher=new THREE.Mesh(new THREE.CircleGeometry(9,48),
@@ -62,7 +62,7 @@ const ribbons=[];
 // fractal core visible through transmission refraction, subtle spectral rim.
 // Body saturation <35%: colour lives in attenuation tint + core, not the shell.
 const group=new THREE.Group();group.position.y=.15;scene.add(group);
-const orbs=[],bursts=[];const N=34;
+const orbs=[],bursts=[];const N=42;
 const sphereGeo=new THREE.SphereGeometry(1,44,30);
 const coreTex=['assets/mandala-hero.jpg','assets/mandala-crystal.jpg','assets/mandala-lotus.jpg']
  .map(u=>mandalaDiscTexture(u,renderer)); // her artwork inside the glass
@@ -79,15 +79,15 @@ for(let i=1;i<N;i++){const r=.3+.42*Math.pow(rnd(),1.4);let best=null,bestScore=
 placed.forEach(({p:home,r},i)=>{
  const tint=TINTS[i%3];
  const mat=new THREE.MeshPhysicalMaterial({color:0xffffff,transmission:.96,thickness:r*1.9,
-  roughness:.05,metalness:0,ior:1.52,dispersion:4.5,iridescence:.55,iridescenceIOR:1.32,
-  clearcoat:.7,clearcoatRoughness:.06,specularIntensity:1,envMapIntensity:1.15,
-  emissive:0x000000,emissiveIntensity:0,
-  attenuationColor:new THREE.Color(tint),attenuationDistance:5.5});
+  roughness:.045,metalness:0,ior:1.52,dispersion:4.5,iridescence:.55,iridescenceIOR:1.32,
+  clearcoat:.85,clearcoatRoughness:.04,specularIntensity:.72,envMapIntensity:.55,
+  emissive:0x000000,emissiveIntensity:0,depthWrite:false,
+  attenuationColor:new THREE.Color(tint),attenuationDistance:6.2});
  const m=new THREE.Mesh(sphereGeo,mat);m.scale.setScalar(r);m.position.copy(home);
- m.castShadow=true;m.userData={i,r};group.add(m);
+ m.castShadow=false;m.userData={i,r};group.add(m);
  const core=new THREE.Mesh(new THREE.CircleGeometry(1,48),
-  new THREE.MeshBasicMaterial({map:coreTex[i%3],alphaTest:.45,side:THREE.DoubleSide}));
- core.scale.setScalar(r*.64);core.position.copy(home);group.add(core);
+  new THREE.MeshBasicMaterial({map:coreTex[i%3],alphaTest:.2,side:THREE.DoubleSide,transparent:true,depthWrite:false,toneMapped:false}));
+ core.scale.setScalar(r*.78);core.position.copy(home);core.renderOrder=2;group.add(core);
  orbs.push({m,core,home,r,off:new THREE.Vector3(),vel:new THREE.Vector3(),i,glow:0});});
 // paint palette
 let paint=PALETTE[1];
@@ -134,27 +134,32 @@ if(window.gsap&&!reducedMotion){gsap.ticker.lagSmoothing(0);gsap.from('h1',{y:-2
 window.__state={orbs:N,three:THREE.REVISION,get dolly(){return dolly}};
 const clock={last:performance.now(),elapsedTime:0,getDelta(){const n=performance.now(),d=(n-this.last)/1000;this.last=n;this.elapsedTime+=d;return d;}};
 function frame(){requestAnimationFrame(frame);const dt=Math.min(clock.getDelta(),.05),t=clock.elapsedTime,L=lab();
- adapt(dt);const flow=+$('flow').value*(L.effSpeed||1),hue=+$('hue').value,spread=+$('spread').value;
+ adapt(dt);const SC=window.__scene||{};
+ const flow=(SC.spread!=null?0.7: (+$('flow').value||.7))*(L.effSpeed||1);
+ const hue=+$('hue').value||1, spread=SC.spread!=null?SC.spread:(+$('spread').value||1);
+ const density=Math.round(SC.density!=null?SC.density:34);
  grade.uniforms.uTime.value=t;grade.uniforms.uBeat.value=L.beat||0;
- grade.uniforms.uGlow.value=.96+(L.effGlow-1)*.25;grade.uniforms.uHue.value=(hue-1)*.28+t*.0035*(L.effHue||1);
+ grade.uniforms.uGlow.value=.96+(L.effGlow-1)*.25;grade.uniforms.uHue.value=(L.paletteHue? (L.paletteHue/360)*1.8 : 0)+(hue-1)*.12;
  grade.uniforms.uTouchAmt.value*=.93;bloomPass.strength=.32+(L.bass||0)*.7+(L.beat||0)*.25;
  if(!dragging&&!reducedMotion)yaw+=dt*.045*flow;
  yaw+=yawV*dt*60;pitch=THREE.MathUtils.clamp(pitch+pitchV*dt*60,-.9,.9);yawV*=.92;pitchV*=.92;
  dolly+=(dollyT-dolly)*Math.min(1,dt*5);
  const camT=new THREE.Vector3(Math.sin(yaw)*Math.cos(pitch)*dolly,Math.sin(pitch)*dolly+.55,Math.cos(yaw)*Math.cos(pitch)*dolly);
  camera.position.copy(camSpring.step(camT,dt));camera.lookAt(0,.1,-.3);
- const disp=+$('disp').value;
+ const disp=SC.dispersion!=null?SC.dispersion:(+$('disp').value||4.5);
+ const ior=SC.ior!=null?SC.ior:1.52;
  for(const o of orbs){
+  const on=o.i<density; o.m.visible=on; o.core.visible=on; if(!on) continue;
   // spring home: F=-k·off-c·vel (k=42,c=6.5, underdamped ring)
   o.vel.addScaledVector(o.off,-42*dt).addScaledVector(o.vel,-6.5*dt);
   o.off.addScaledVector(o.vel,dt);
   const bob=reducedMotion?0:Math.sin(t*.9*flow+o.i*1.7)*.06;
   o.m.position.copy(o.home).multiplyScalar(spread).add(o.off);o.m.position.y+=bob;
-  o.core.position.copy(o.m.position);o.core.lookAt(camera.position);o.core.rotateZ(t*.05*flow+o.i);o.core.scale.setScalar(o.r*.64*(1+(L.bass||0)*.05));
-  o.glow=Math.max(0,o.glow-dt*.55);o.core.material.color.setScalar(.8+o.glow*1.1);
+  o.core.position.copy(o.m.position);o.core.lookAt(camera.position);o.core.rotateZ(t*.05*flow+o.i);o.core.scale.setScalar(o.r*.78*(1+(L.bass||0)*.05+o.glow*.08));
+  o.glow=Math.max(0,o.glow-dt*.55);o.core.material.color.setScalar(1.15+o.glow*1.35);
   const pulse=1+(L.bass||0)*.10+(L.beat||0)*.05;
   if(!window.gsap||!gsap.isTweening(o.m.scale))o.m.scale.setScalar(o.r*pulse);
-  o.m.material.dispersion=disp*(1+(L.treble||0)*.8);
+  o.m.material.dispersion=disp*(1+(L.treble||0)*.8);o.m.material.ior=ior;
   o.m.material.iridescence=.5+.18*Math.sin(t*.5+o.i);
   o.m.rotation.y+=dt*.25*flow;}
  group.rotation.z=Math.sin(t*.18)*.05+(L.effTwist-.35)*.12;

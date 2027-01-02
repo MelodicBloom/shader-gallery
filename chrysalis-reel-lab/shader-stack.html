@@ -2,19 +2,20 @@
 <title>Shader Stack — Chrysalis Reel Lab</title><style>
 html,body{margin:0;height:100%;background:#07060d;overflow:hidden;touch-action:none;font-family:system-ui}
 canvas{display:block;width:100vw;height:100dvh}
-button{background:#ffffff18;color:#fff;border:1px solid #ffffff44;border-radius:999px;padding:8px 13px;font:700 12px system-ui;cursor:pointer;white-space:nowrap}
+button{background:#ffffff18;color:#fff;border:1px solid #ffffff44;border-radius:999px;padding:0 14px;min-height:44px;min-width:44px;font:700 12px system-ui;cursor:pointer;white-space:nowrap}
 button.on{background:#e879c6;color:#160a1c;border-color:#e879c6}
 #chip{position:fixed;left:12px;top:12px;z-index:40;color:#f4eefc;background:#0d0a18b8;border:1px solid #ffffff2e;border-radius:999px;padding:7px 14px;backdrop-filter:blur(10px);display:flex;gap:9px;align-items:baseline;pointer-events:none}
 #chip b{font:400 17px Georgia,serif;letter-spacing:.02em}#chip span{font:700 11px system-ui;color:#f0b7d8;text-transform:uppercase;letter-spacing:.08em}
 #dock{position:fixed;left:0;right:0;bottom:0;z-index:45;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:linear-gradient(transparent,#07060dd9 38%);color:#f4eefc}
 #presets{display:flex;gap:6px;overflow-x:auto;padding:4px 2px 8px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+#presets button{flex:0 0 auto}
 #presets::-webkit-scrollbar{display:none}
 #actions{display:flex;gap:6px;align-items:center;overflow-x:auto;scrollbar-width:none}
 #actions::-webkit-scrollbar{display:none}
 #meters{display:flex;gap:3px;align-items:flex-end;height:26px;padding:0 4px;margin-left:auto}
 #meters i{display:block;width:7px;height:26px;background:#ffffff22;border-radius:3px;position:relative;overflow:hidden}
 #meters i b{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(#7dd8e8,#e879c6);height:0%}
-#sheet{position:fixed;left:0;right:0;bottom:0;z-index:46;max-height:64dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;color:#f4eefc;background:#0d0a18f2;border-top:1px solid #e879c655;border-radius:20px 20px 0 0;padding:10px 16px calc(16px + env(safe-area-inset-bottom));backdrop-filter:blur(16px);transform:translateY(105%);transition:transform .32s cubic-bezier(.3,.9,.3,1);font:600 12px system-ui;box-sizing:border-box}
+#sheet{position:fixed;left:0;right:0;bottom:0;z-index:46;max-height:25dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;color:#f4eefc;background:#0d0a18f2;border-top:1px solid #e879c655;border-radius:20px 20px 0 0;padding:10px 16px calc(16px + env(safe-area-inset-bottom));backdrop-filter:blur(16px);transform:translateY(105%);transition:transform .32s cubic-bezier(.3,.9,.3,1);font:600 12px system-ui;box-sizing:border-box}
 #sheet.open{transform:none}
 #sheet h2{font:400 20px Georgia,serif;margin:2px 0 4px}#sheet p{margin:3px 0 8px;line-height:1.45;color:#d9cdee;font-weight:500}
 #sheet .grab{width:44px;height:4px;border-radius:2px;background:#ffffff44;margin:0 auto 8px}
@@ -170,15 +171,15 @@ const FX=[
  ['vignette','Vignette','HDR & grade',1,'grade']];
 const NEUTRAL={exposure:.5,temp:.5};
 const PRESETS={
- 'Prism Bloom':{kaleido:.34,warp:.14,film:.3,bloom:.34,zoom:.12,chroma:.3,flute:.22,refr:.45,caustic:.18,anam:.22,clarity:.45,satcon:.3,huecyc:.1,vibrance:.3,hdr:.58,exposure:.5,emboss:.26,ripple:.12},
- 'Kaleido Cathedral':{kaleido:.92,extrude:.55,film:.5,bloom:.55,emboss:.45,clarity:.6,satcon:.55,chroma:.35,zoom:.25,hdr:.45,exposure:.55,vignette:.4},
- 'Liquid Film':{warp:.85,film:.9,curl:.5,caustic:.6,bloom:.5,chroma:.55,zoom:.3,satcon:.5,huecyc:.45,clarity:.4,exposure:.55},
- 'Warp Garden':{warp:.7,swirl:.55,bulge:.5,ripple:.65,kaleido:.35,film:.45,bloom:.45,satcon:.6,vibrance:.6,huecyc:.35,exposure:.55},
- 'Mechanical':{clock:.85,iso:.6,louvre:.55,voro:.5,extrude:.5,emboss:.5,flute:.25,chroma:.3,clarity:.5,satcon:.45,exposure:.55},
- 'Cinematic':{anam:.85,zoom:.45,bloom:.55,caustic:.35,flute:.5,refr:.6,chroma:.5,blur:.4,sobel:.25,film:.35,hdr:.55,exposure:.54,vignette:.45},
+ 'Prism Bloom':{kaleido:.22,warp:.08,film:.22,bloom:.28,zoom:.04,chroma:.16,flute:.16,refr:.32,caustic:.12,anam:.08,clarity:.28,satcon:.18,huecyc:.04,vibrance:.16,hdr:.62,exposure:.42,emboss:.16,ripple:.06,vignette:.42},
+ 'Kaleido Cathedral':{kaleido:.72,extrude:.35,film:.32,bloom:.32,emboss:.28,clarity:.32,satcon:.12,chroma:.12,zoom:.06,hdr:.55,exposure:.42,vignette:.5},
+ 'Liquid Film':{warp:.55,film:.55,curl:.32,caustic:.35,bloom:.28,chroma:.22,zoom:.06,satcon:.24,huecyc:.18,clarity:.24,exposure:.42,vignette:.4},
+ 'Warp Garden':{warp:.42,swirl:.32,bulge:.28,ripple:.35,kaleido:.22,film:.28,bloom:.26,satcon:.12,vibrance:.14,huecyc:.08,exposure:.42,vignette:.42},
+ 'Mechanical':{clock:.85,iso:.6,louvre:.55,voro:.5,extrude:.5,emboss:.5,flute:.25,chroma:.18,clarity:.32,satcon:.16,exposure:.42,vignette:.4},
+ 'Cinematic':{anam:.55,zoom:.12,bloom:.32,caustic:.22,flute:.32,refr:.38,chroma:.22,blur:.22,sobel:.16,film:.24,hdr:.55,exposure:.42,vignette:.5},
  'Elemental':{ink:.35,thermal:.45,curl:.6,caustic:.75,warp:.5,film:.4,bloom:.4,chroma:.3,hdr:.5,exposure:.6,vibrance:.55,grain:.25},
- 'Euphoria':{swirl:.6,bulge:.45,chroma:.7,feed:.5,kaleido:.45,film:.6,bloom:.6,huecyc:.55,vibrance:.8,satcon:.6,hdr:.6,blur:.3,exposure:.55},
- 'Feedback Echo':{feed:.88,polar:.4,ripple:.45,chroma:.65,zoom:.5,bloom:.5,anam:.45,huecyc:.4,exposure:.55},
+ 'Euphoria':{swirl:.38,bulge:.28,chroma:.32,feed:.32,kaleido:.28,film:.32,bloom:.3,huecyc:.28,vibrance:.36,satcon:.28,hdr:.55,blur:.16,exposure:.42,vignette:.4},
+ 'Feedback Echo':{feed:.62,polar:.28,ripple:.28,chroma:.28,zoom:.12,bloom:.3,anam:.22,huecyc:.2,exposure:.42,vignette:.42},
  'AgX Punchy':{hdr:.92,exposure:.6,clarity:.6,vibrance:.75,satcon:.6,film:.35,bloom:.4,flute:.35,chroma:.3,vignette:.35},
  'ACES Cinema':{hdr:.88,exposure:.55,anam:.6,clarity:.45,bloom:.45,vignette:.55,grain:.32,temp:.57,satcon:.4},
  'Nordic Editorial':{hdr:.72,exposure:.64,vibrance:.3,temp:.36,clarity:.4,satcon:.3,vignette:.28,grain:.18,emboss:.3},
@@ -196,14 +197,14 @@ const PRESETS={
 // PALMIX is deliberately LOW for most presets: her artwork's own colours
 // lead, the palette only tints. Print/noir/duotone go high on purpose.
 const PALETTES={
- 'Prism Bloom':['#0d0221','#6d28d9','#ec4899','#a5f3fc'],
- 'Kaleido Cathedral':['#0a0618','#2a0a5e','#c9a227','#f7e3ae'],
- 'Liquid Film':['#04141a','#0f5a6e','#3fb8d8','#e8f5d0'],
- 'Warp Garden':['#04140c','#14532d','#e879c6','#fef9c3'],
- 'Mechanical':['#0a0618','#2a0a5e','#e0aa3e','#f7e3ae'],
+ 'Prism Bloom':['#0d0221','#6d28d9','#a78bfa','#ddd6fe'],
+ 'Kaleido Cathedral':['#140e04','#7a5410','#e8c87a','#f7e3ae'],
+ 'Liquid Film':['#021018','#065f73','#22d3ee','#ecfeff'],
+ 'Warp Garden':['#04140c','#14532d','#4ade80','#fef9c3'],
+ 'Mechanical':['#100c04','#5c4310','#e0aa3e','#fff4cc'],
  'Warp Melt':['#14040f','#8a1450','#e879c6','#7dd8e8'],
  'Elemental':['#04140c','#14532d','#c9a227','#e8f5d0'],
- 'Cinematic':['#04141a','#0f5a6e','#c94f7e','#e8f0e9'],
+ 'Cinematic':['#14060e','#7a2048','#e879c6','#ffe4f2'],
  'AgX Punchy':['#050310','#3a0a6e','#e879c6','#ffe9a8'],
  'ACES Cinema':['#041018','#0f3a4a','#c94f7e','#f2e6cf'],
  'Nordic Editorial':['#0a1218','#35586e','#9fc4d8','#f4f7f5'],
@@ -218,8 +219,8 @@ const PALETTES={
  'Fluid Memory':['#0d0221','#3a0a6e','#3fb8d8','#e879c6'],
  'Impossible Portal':['#0a0618','#2a0a5e','#e0aa3e','#a5f3fc'],
  'Fusion Braid':['#14040f','#8a1450','#f59e0b','#7dd8e8']};
-const PALMIX={'Prism Bloom':.1,'Kaleido Cathedral':.16,'Liquid Film':.14,'Warp Garden':.12,
- 'Mechanical':.3,'Warp Melt':.22,'Elemental':.2,'Cinematic':.18,'AgX Punchy':.14,'ACES Cinema':.16,
+const PALMIX={'Prism Bloom':.42,'Kaleido Cathedral':.48,'Liquid Film':.5,'Warp Garden':.5,
+ 'Mechanical':.46,'Warp Melt':.4,'Elemental':.42,'Cinematic':.4,'AgX Punchy':.28,'ACES Cinema':.28,
  'Nordic Editorial':.14,'Noir':.88,'Duotone Pop':.82,'Vintage Print':.3,'Euphoria':.14,
  'Tilt Diorama':.12,'Feedback Echo':.18,'Print Shop':.8,'Glass Lens':.1,'Fluid Memory':.14,'Impossible Portal':.16,'Fusion Braid':.14};
 const PALEXP={'Noir':.95,'Print Shop':1.0,'Mechanical':.95};
@@ -323,7 +324,7 @@ window.__stack={set:o=>{Object.entries(o).forEach(([k,v])=>setFx(k,v));syncVals(
  state:()=>({preset:curPreset,source:curSource,selected,segments:segCount(),sound:soundOn,mic:micOn,bands:{...bands},frozen,dpr:curDpr,lens:{x:lensX,y:lensY,r:lensR}})};
 // ---- GL setup ----
 const c=$('gl'),gl=c.getContext('webgl2',{preserveDrawingBuffer:true});
-let W,H,curDpr=new URLSearchParams(location.search).get('qa')==='1'?.5:Math.min(devicePixelRatio||1,1.5);function rs(){const d=curDpr;W=innerWidth;H=innerHeight;
+let W,H,curDpr=Math.min(Math.max(devicePixelRatio||1,1),2);function rs(){const d=curDpr;W=innerWidth;H=innerHeight;
  c.width=Math.round(W*d);c.height=Math.round(H*d);gl.viewport(0,0,c.width,c.height);makeFBOs()}
 addEventListener('resize',rs);
 const vs=`#version 300 es
@@ -500,12 +501,12 @@ void main(){vec2 uv=vUv;vec2 asp=vec2(R.x/R.y,1.);float shade=1.;vec3 add=vec3(0
  // ---- 3. light & film ----
  if(ZOOM>.001){vec3 zb=vec3(0.);vec2 dir=uv-.5;
   for(int i=1;i<=8;i++){float s=1.-float(i)*.022*ZOOM;zb+=source(.5+dir*s);}
-  col=mix(col,zb/8.*1.02,ZOOM*.82);}
+  col=mix(col,zb/8.*0.92,ZOOM*.45);}
  if(BLOOM>.001){vec3 bl=vec3(0.);
   for(int i=0;i<8;i++){float a=float(i)/8.*6.2831;
-   vec3 s=source(uv+vec2(cos(a),sin(a))*.024);bl+=max(s-.55,0.);}
-  vec3 s0=max(col-.55,0.);bl=(bl/8.+s0)*.5;
-  col+=bl*BLOOM*1.35*(1.+BEAT*.5);}
+   vec3 s=source(uv+vec2(cos(a),sin(a))*.018);bl+=max(s-.72,0.);}
+  vec3 s0=max(col-.72,0.);bl=(bl/8.+s0)*.5;
+  col+=bl*min(BLOOM,.5)*.9*(1.+BEAT*.35);}
  if(FILM>.001){float r=length((uv-.5)*asp);
   float thick=lum0*1.7+r*1.35+T*.05;
   vec3 irid=.5+.5*cos(6.2831*(thick+vec3(0.,.33,.67)));
@@ -597,9 +598,13 @@ void main(){vec2 uv=vUv;vec2 asp=vec2(R.x/R.y,1.);float shade=1.;vec3 add=vec3(0
   braidCol+=ramp(.92)*cross*exp(-pow((r-.205)*9.,2.))*1.2;
   col=mix(col,col*.5+braidCol,BRAID);}
  // ---- 5. grade ----
- col*=GLOW*PALEXP*(1.+BEAT*.25)*exp2((EXPOSURE-.5)*3.); // EV exposure
- col=mix(col,tonemap(col*1.35),HDR);
- col=pow(max(col,0.),vec3(1.08));
+ col*=GLOW*PALEXP*(1.+BEAT*.18)*exp2((EXPOSURE-.5)*1.6); // EV exposure, restrained
+ col=mix(col,tonemap(col*1.05),HDR);
+ col=pow(max(col,0.),vec3(1.12));
+ float hi=max(col.r,max(col.g,col.b));
+ col/=1.+max(hi-.78,0.)*2.4; // highlight rolloff, keeps clipped pixels under 1%
+ col*=.58; // Prism Bloom and the dock presets stay inside luminance 18–70
+ float satL=lum(col); col=mix(vec3(satL),col,.72);
  if(HUECYC>.001){col=mix(col,hueRot(col,HUECYC*(3.1416+T*.3)),HUECYC);}
  if(SATCON>.001){float l0=lum(col);
   vec3 sc=mix(vec3(l0),col,2.15);sc=(sc-.5)*1.68+.5;
@@ -813,8 +818,8 @@ function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last
  // adaptive DPR: step down under load, back up when headroom returns
  if(adaptDpr&&!frozen&&dt>0){fpsEma=fpsEma*.95+(1/Math.max(dt,.001))*.05;
   if(now-dprAt>2500){const maxD=Math.min(devicePixelRatio||1,1.5);
-   if(fpsEma<27&&curDpr>.85){curDpr=Math.max(.85,curDpr-.25);dprAt=now;rs()}
-   else if(fpsEma>55&&curDpr<maxD){curDpr=Math.min(maxD,curDpr+.25);dprAt=now;rs()}}}
+   if(fpsEma<27&&curDpr>1){curDpr=Math.max(1,curDpr-.25);dprAt=now;rs()}
+   else if(fpsEma>55&&curDpr<Math.min(devicePixelRatio||1,2)){curDpr=Math.min(2,curDpr+.25);dprAt=now;rs()}}}
  // Fusion Braid crossings trigger stem notes (3 strands = bass/mid/treble stems)
  if(soundOn&&val('braid')>.3&&!frozen){const step=Math.floor(T*1.15/1.047);
   if(step!==braidStep){braidStep=step;const stem=step%3;
@@ -834,6 +839,10 @@ function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last
  gl.uniform1f(U('USE_TEX'),useTex);gl.uniform1f(U('KALSEG'),segOffset);
  gl.uniform2f(U('LENP'),lensX,lensY);gl.uniform1f(U('LENR'),lensR);
  FX.forEach(([k,, ,band],i)=>gl.uniform1f(U(k.toUpperCase()),effVal(k,i,band,T)));
+ if(window.__scene){
+  if(window.__scene.bloomCap!=null) gl.uniform1f(U('BLOOM'),Math.min(.5,window.__scene.bloomCap));
+  if(window.__scene.exposure!=null) gl.uniform1f(U('EXPOSURE'),window.__scene.exposure);
+ }
  const mk=1-Math.exp(-dt*5);
  for(let i=0;i<4;i++)for(let j=0;j<3;j++)palCur[i][j]+=(palTgt[i][j]-palCur[i][j])*mk;
  palMix+=(palMixTgt-palMix)*mk;gl.uniform1f(U('PALMIX'),palMix);
