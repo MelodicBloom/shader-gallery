@@ -28,6 +28,9 @@ export function createInspector({
   registry,
   presets,
   sources,
+  catalog = [],
+  baseline,
+  onAddLayer,
   audio,
   history,
   onPreset,
@@ -51,7 +54,9 @@ export function createInspector({
 .ins-chip{position:fixed;left:12px;top:12px;display:flex;gap:8px;align-items:baseline;background:#0d0a18cc;border:1px solid #ffffff2e;border-radius:999px;padding:10px 14px;min-height:44px}
 .ins-chip b{font:400 17px Georgia,serif}
 .ins-chip span{font:700 11px system-ui;color:#f0b7d8;text-transform:uppercase;letter-spacing:.08em}
-.ins-panel{position:fixed;top:0;right:0;bottom:0;width:292px;background:#0d0a18f2;border-left:1px solid #ffffff22;padding:12px 12px 20px;overflow:auto;transition:transform 220ms ${EASE}}
+.ins-panel{position:fixed;top:0;right:0;bottom:0;width:292px;max-width:100vw;background:#0d0a18f2;border-left:1px solid #ffffff22;padding:12px;overflow:auto;overflow-x:hidden;transition:transform 220ms ${EASE}}
+.ins-panel.collapsed{transform:translateX(105%)}
+.ins-open{position:fixed;right:12px;top:12px;z-index:45}
 .ins-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;margin:4px 0}
 .ins-row .lab{flex:1;font:600 13px system-ui;color:#f7f7f7;cursor:ew-resize;user-select:none;min-height:44px;display:flex;align-items:center}
 .ins-ctrl{width:150px;display:flex;align-items:center;gap:6px}
@@ -63,28 +68,28 @@ export function createInspector({
 .ins-btn:focus-visible,.ins-row input:focus-visible,.ins-ctrl select:focus-visible{outline:2px solid #e8c87a;outline-offset:2px}
 .ins-layers{display:flex;flex-direction:column;gap:6px;margin:8px 0}
 .ins-layer{display:flex;align-items:center;gap:6px;min-height:44px}
-.ins-layer button{flex:1;text-align:left}
-.ins-presets{display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px}
+.ins-layer{flex-wrap:wrap}
+.ins-layer button{flex:1 1 88px;text-align:left;white-space:normal}
+.ins-presets,.ins-sources{display:flex;flex-wrap:wrap;gap:8px;overflow:visible;padding:4px 0 8px;max-width:100%}
 .ins-thumb{flex:0 0 auto;width:64px;min-height:64px;border-radius:12px;border:2px solid transparent;padding:0;background:#050310;cursor:pointer}
 .ins-thumb.on{border-color:#e879c6}
 .ins-thumb canvas{width:64px;height:64px;border-radius:10px;display:block}
 .ins-thumb figcaption,.ins-thumb span{display:block;font:700 10px system-ui;text-align:center;margin-top:4px;color:#d9cdee}
 .ins-edited{color:#e8c87a;font:700 12px system-ui}
 .ins-sheet{display:none}
-  .ins-dock{display:none}
-@media (max-width:639px){
-  .ins-panel{display:none}
-  .ins-dock{display:none}
-  .ins-sheet{display:block;position:fixed;left:0;right:0;bottom:0;background:#0d0a18f5;border-top:1px solid #e879c655;border-radius:20px 20px 0 0;padding:8px 12px calc(12px + env(safe-area-inset-bottom));transition:transform 240ms ${EASE}, height 240ms ${EASE};overflow:auto}
-  .ins-sheet[data-snap="collapsed"]{height:56px;overflow:hidden}
-  .ins-sheet[data-snap="quick"]{height:min(25dvh, 211px)}
-  .ins-sheet[data-snap="full"]{height:min(72dvh, 620px)}
-}
+.ins-dock{display:none}
+.ins-handle{width:100%;min-height:44px;touch-action:none}
+body.ins-sheet-mode .ins-panel,body.ins-sheet-mode .ins-open{display:none}
+body.ins-sheet-mode .ins-sheet{display:block;position:fixed;left:0;right:0;bottom:0;background:#0d0a18f5;border-top:1px solid #e879c655;border-radius:20px 20px 0 0;padding:8px 12px calc(12px + env(safe-area-inset-bottom));overflow:auto;overflow-x:hidden}
+body.ins-sheet-mode .ins-sheet[data-snap="collapsed"]{height:56px;overflow:hidden}
+body:not(.ins-sheet-mode) .ins-sheet{display:none}
 `,
   });
 
-  let selectedLayerId = registry.state.layers[0]?.id || null;
+  let selectedLayerId = registry.state.layers.find((l) => l.enabled)?.id || registry.state.layers[0]?.id || null;
   let snap = "collapsed";
+  let panelCollapsed = true;
+  let pickerQuery = "";
   let presetId = registry.state.scene.presetId;
   let edited = false;
 
@@ -108,13 +113,16 @@ export function createInspector({
   function setSnap(next) {
     snap = next;
     sheet.dataset.snap = next;
+    const h = next === "collapsed" ? 56 : next === "quick" ? Math.min(132, Math.round(window.innerHeight * 0.16)) : Math.min(620, Math.round(window.innerHeight * 0.72));
+    sheet.style.setProperty("height", `${h}px`, "important");
     render();
   }
   openBtn.addEventListener("click", () => setSnap(snap === "collapsed" ? "quick" : "collapsed"));
 
   let dragY = null;
   sheet.addEventListener("pointerdown", (e) => {
-    if (e.target.closest("input,button,select,label")) return;
+    const handle = e.target.closest(".ins-handle");
+    if (!handle && e.target.closest("input,button,select,label")) return;
     dragY = e.clientY;
     sheet.setPointerCapture(e.pointerId);
   });
@@ -130,12 +138,44 @@ export function createInspector({
     return presets.find((p) => p.id === presetId) || presets[0];
   }
 
+  function snapshotKey() {
+    const snap = registry.snapshot();
+    return JSON.stringify({
+      exposureEv: snap.scene.exposureEv,
+      tonemapOp: snap.scene.tonemapOp,
+      sourceKind: snap.scene.sourceKind,
+      layers: snap.layers.map((l) => ({ id: l.id, enabled: l.enabled, params: l.params })),
+    });
+  }
+
+  function baselineKey() {
+    const preset = baseline?.() || currentPreset();
+    if (!preset) return "";
+    return JSON.stringify({
+      exposureEv: preset.exposureEv,
+      tonemapOp: preset.tonemapOp,
+      sourceKind: preset.sourceKind,
+      layers: (preset.layers || []).map((l) => ({ id: l.id, enabled: l.enabled, params: l.params })),
+    });
+  }
+
   function markEdited() {
-    const preset = currentPreset();
-    if (!preset) return;
-    edited = JSON.stringify(registry.snapshot().layers.map((l) => l.params)) !== JSON.stringify(preset.layerParams);
+    edited = snapshotKey() !== baselineKey();
     const badge = root.querySelector("[data-edited]");
     if (badge) badge.hidden = !edited;
+    const chipPreset = chip.querySelector("#chipPreset");
+    if (chipPreset) chipPreset.textContent = (currentPreset()?.name || "") + (edited ? " · Edited" : "");
+  }
+
+  function sheetMode() {
+    const coarse = matchMedia("(pointer: coarse)").matches || matchMedia("(hover: none)").matches;
+    const panelShare = 292 / Math.max(1, window.innerWidth);
+    return coarse || window.innerWidth < 640 || panelShare > 0.25;
+  }
+
+  function syncChrome() {
+    document.body.classList.toggle("ins-sheet-mode", sheetMode());
+    panel.classList.toggle("collapsed", panelCollapsed);
   }
 
   function bindScrub(label, spec, get, set, commit) {
@@ -240,6 +280,19 @@ export function createInspector({
 
   function renderInto(host, { compact } = {}) {
     host.replaceChildren();
+    if (compact) {
+      const row = el("div", { class: "ins-sources" });
+      for (const preset of presets.slice(0, 4)) {
+        const b = el("button", { class: "ins-btn" + (preset.id === presetId ? " on" : ""), type: "button", text: preset.name });
+        b.addEventListener("click", () => { presetId = preset.id; onPreset?.(preset); edited = false; render(); });
+        row.appendChild(b);
+      }
+      host.appendChild(row);
+      const sceneDesc = registry.descriptor("scene.shader-stack");
+      const exposure = sceneDesc.parameters.find((p) => p.id === "exposureEv");
+      if (exposure) host.appendChild(paramRow(null, exposure));
+      return;
+    }
     const head = el("div", { class: "ins-row" }, [
       el("strong", { text: currentPreset()?.name || "Preset" }),
       el("span", { class: "ins-edited", "data-edited": "1", text: "Edited" }),
@@ -290,7 +343,7 @@ export function createInspector({
 
     host.appendChild(el("div", { class: "ins-row" }, [el("strong", { text: "Layers" })]));
     const layers = el("div", { class: "ins-layers" });
-    for (const layer of registry.state.layers) {
+    for (const layer of registry.state.layers.filter((l) => l.enabled || l.id === "src")) {
       const row = el("div", { class: "ins-layer" });
       const en = el("button", {
         class: "ins-btn" + (layer.enabled ? " on" : ""),
@@ -331,6 +384,28 @@ export function createInspector({
       layers.appendChild(row);
     }
     host.appendChild(layers);
+
+    if (!compact) {
+      const search = el("input", { type: "text", placeholder: "Add layer", "aria-label": "Search modifiers", value: pickerQuery });
+      search.addEventListener("input", () => { pickerQuery = search.value; render(); });
+      host.appendChild(el("div", { class: "ins-row" }, [search]));
+      const groups = {};
+      for (const [key, label, group] of catalog) {
+        if (pickerQuery && !`${label} ${group}`.toLowerCase().includes(pickerQuery.toLowerCase())) continue;
+        if (registry.getLayer(key)?.enabled) continue;
+        (groups[group] ||= []).push([key, label]);
+      }
+      for (const [group, items] of Object.entries(groups)) {
+        host.appendChild(el("div", { class: "ins-row" }, [el("strong", { text: group })]));
+        const row = el("div", { class: "ins-sources" });
+        for (const [key, label] of items) {
+          const b = el("button", { class: "ins-btn", type: "button", text: label });
+          b.addEventListener("click", () => onAddLayer?.(key));
+          row.appendChild(b);
+        }
+        host.appendChild(row);
+      }
+    }
 
     const selected = registry.getLayer(selectedLayerId);
     if (selected) {
@@ -411,11 +486,11 @@ export function createInspector({
     if (chipPreset) chipPreset.textContent = (currentPreset()?.name || "") + (edited ? " · Edited" : "");
     renderInto(panel, { compact: false });
     const grab = el("div", { class: "ins-row" });
-    const handle = el("button", { class: "ins-btn", type: "button", text: snap === "collapsed" ? "Studio" : "Close" });
-    handle.style.width = "100%";
-    handle.addEventListener("click", () => setSnap(snap === "collapsed" ? "quick" : "collapsed"));
+    const handle = el("button", { class: "ins-btn ins-handle", type: "button", text: snap === "collapsed" ? "Studio" : snap === "quick" ? "More" : "Close" });
+    handle.addEventListener("click", () => setSnap(snap === "collapsed" ? "quick" : snap === "quick" ? "full" : "collapsed"));
     grab.appendChild(handle);
     renderInto(sheet, { compact: snap !== "full" });
+    syncChrome();
     sheet.insertBefore(grab, sheet.firstChild);
     if (snap === "collapsed") {
       [...sheet.children].forEach((child, i) => {
@@ -424,12 +499,15 @@ export function createInspector({
     }
   }
 
-  root.append(style, chip, panel, sheet, dock);
+  const openPanel = el("button", { class: "ins-btn ins-open", type: "button", text: "Studio", "aria-label": "Open inspector" });
+  openPanel.addEventListener("click", () => { panelCollapsed = !panelCollapsed; syncChrome(); });
+  root.append(style, chip, panel, sheet, dock, openPanel);
+  window.addEventListener("resize", syncChrome);
   document.body.appendChild(root);
   registry.subscribe(() => {
     markEdited();
   });
-  render();
+  setSnap("collapsed");
 
   return {
     root,
@@ -452,13 +530,14 @@ export function createInspector({
     },
     uiShare() {
       const vv = window.innerWidth * window.innerHeight;
-      if (window.innerWidth >= 640) {
-        const r = panel.getBoundingClientRect();
-        return (r.width * r.height) / vv;
-      }
-      const r = sheet.getBoundingClientRect();
-      const visH = Math.max(0, Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0));
-      return (r.width * visH) / vv;
+      const area = (node) => {
+        if (!node || getComputedStyle(node).display === "none") return 0;
+        const r = node.getBoundingClientRect();
+        const visH = Math.max(0, Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0));
+        const visW = Math.max(0, Math.min(r.right, window.innerWidth) - Math.max(r.left, 0));
+        return visW * visH;
+      };
+      return (area(chip) + area(panel) + area(sheet) + area(openPanel)) / vv;
     },
   };
 }

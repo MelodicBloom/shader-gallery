@@ -1,0 +1,515 @@
+{
+  "bootErrors": [],
+  "rmse": {
+    "rmse": 0.0016082881711497392,
+    "rmseFlip": 0.0016082881711497392,
+    "rmseRaw": 0.1771079643473127,
+    "format": "rgba16f",
+    "steps": 220,
+    "n": 128,
+    "seed": "cpu-upload"
+  },
+  "mobile": {
+    "tag": "390x844",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "consoleErrors": [],
+    "failed": [],
+    "idle": {
+      "meanLuminance": 32.77886536393922,
+      "meanSaturation": 0.6265520043511636,
+      "clippedShare": 0,
+      "meanHue": 256.87992125992184,
+      "samples": 82290
+    },
+    "presets": {
+      "turing-coral": {
+        "meanLuminance": 32.771153233668166,
+        "meanSaturation": 0.6261880888384164,
+        "clippedShare": 0,
+        "meanHue": 256.93899681568314,
+        "samples": 82290
+      },
+      "amber-lens": {
+        "meanLuminance": 32.787910266114444,
+        "meanSaturation": 0.6260011914397937,
+        "clippedShare": 0,
+        "meanHue": 257.0382645027664,
+        "samples": 82290
+      },
+      "clean-mandala": {
+        "meanLuminance": 40.79278795235461,
+        "meanSaturation": 0.4733857327527485,
+        "clippedShare": 0,
+        "meanHue": 264.0838008917158,
+        "samples": 82290
+      },
+      "prism-bloom": {
+        "meanLuminance": 34.439573799958076,
+        "meanSaturation": 0.580838358512162,
+        "clippedShare": 0,
+        "meanHue": 255.1661715743208,
+        "samples": 82290
+      },
+      "kaleido-cathedral": {
+        "meanLuminance": 50.33663787093533,
+        "meanSaturation": 0.4824851412620206,
+        "clippedShare": 0,
+        "meanHue": 255.85632658207481,
+        "samples": 82290
+      },
+      "liquid-film": {
+        "meanLuminance": 39.76392512332325,
+        "meanSaturation": 0.49107291380624174,
+        "clippedShare": 0,
+        "meanHue": 254.3271794444843,
+        "samples": 82290
+      },
+      "warp-garden": {
+        "meanLuminance": 38.8680274030673,
+        "meanSaturation": 0.5531323487466394,
+        "clippedShare": 0,
+        "meanHue": 254.01824037485105,
+        "samples": 82290
+      },
+      "mechanical": {
+        "meanLuminance": 38.694059166356006,
+        "meanSaturation": 0.47699846376776134,
+        "clippedShare": 0,
+        "meanHue": 254.77015262574352,
+        "samples": 82290
+      },
+      "cinematic": {
+        "meanLuminance": 49.46583583422951,
+        "meanSaturation": 0.36075890306212643,
+        "clippedShare": 0,
+        "meanHue": 252.34266013625466,
+        "samples": 82290
+      },
+      "elemental": {
+        "meanLuminance": 47.55578890022311,
+        "meanSaturation": 0.4006430581389664,
+        "clippedShare": 0,
+        "meanHue": 175.34189289782975,
+        "samples": 82290
+      },
+      "euphoria": {
+        "meanLuminance": 65.14796215100552,
+        "meanSaturation": 0.4409375384677096,
+        "clippedShare": 0,
+        "meanHue": 240.1626737594189,
+        "samples": 82290
+      },
+      "feedback-echo": {
+        "meanLuminance": 56.70219739949452,
+        "meanSaturation": 0.42700898175831964,
+        "clippedShare": 0,
+        "meanHue": 231.41774628477242,
+        "samples": 82290
+      },
+      "agx-punchy": {
+        "meanLuminance": 67.89609601903004,
+        "meanSaturation": 0.4922282429402644,
+        "clippedShare": 0,
+        "meanHue": 250.8005359879765,
+        "samples": 82290
+      },
+      "aces-cinema": {
+        "meanLuminance": 39.804867444386545,
+        "meanSaturation": 0.6430156170426592,
+        "clippedShare": 0,
+        "meanHue": 259.9844746012785,
+        "samples": 82290
+      },
+      "nordic-editorial": {
+        "meanLuminance": 31.2401113427941,
+        "meanSaturation": 0.6386056222865536,
+        "clippedShare": 0,
+        "meanHue": 255.77177454146778,
+        "samples": 82290
+      },
+      "noir": {
+        "meanLuminance": 23.131567711754027,
+        "meanSaturation": 0.445024627686995,
+        "clippedShare": 0,
+        "meanHue": 248.92930441169574,
+        "samples": 82290
+      },
+      "duotone-pop": {
+        "meanLuminance": 23.14122915785927,
+        "meanSaturation": 0.4449268151696833,
+        "clippedShare": 0,
+        "meanHue": 248.91152206955132,
+        "samples": 82290
+      },
+      "vintage-print": {
+        "meanLuminance": 52.74918305018897,
+        "meanSaturation": 0.3669325444342927,
+        "clippedShare": 0,
+        "meanHue": 350.29377161505477,
+        "samples": 82290
+      },
+      "tilt-diorama": {
+        "meanLuminance": 39.71748946164322,
+        "meanSaturation": 0.5914007996874211,
+        "clippedShare": 0,
+        "meanHue": 256.61734030995666,
+        "samples": 82290
+      },
+      "warp-melt": {
+        "meanLuminance": 47.82273614046493,
+        "meanSaturation": 0.542320287937645,
+        "clippedShare": 0,
+        "meanHue": 260.3250956457914,
+        "samples": 82290
+      },
+      "print-shop": {
+        "meanLuminance": 40.4258065232368,
+        "meanSaturation": 0.5237487699130143,
+        "clippedShare": 0,
+        "meanHue": 254.6518915532253,
+        "samples": 82290
+      },
+      "glass-lens": {
+        "meanLuminance": 48.05653418640331,
+        "meanSaturation": 0.4638031496641139,
+        "clippedShare": 0,
+        "meanHue": 245.77451571929464,
+        "samples": 82290
+      },
+      "fluid-memory": {
+        "meanLuminance": 47.73321477213587,
+        "meanSaturation": 0.479220331174826,
+        "clippedShare": 0,
+        "meanHue": 246.00017319171724,
+        "samples": 82290
+      },
+      "impossible-portal": {
+        "meanLuminance": 58.73821923684008,
+        "meanSaturation": 0.2751400681701091,
+        "clippedShare": 0,
+        "meanHue": 322.9369803362363,
+        "samples": 82290
+      },
+      "fusion-braid": {
+        "meanLuminance": 51.18148405639457,
+        "meanSaturation": 0.4538812539065506,
+        "clippedShare": 0,
+        "meanHue": 255.7452744734923,
+        "samples": 82290
+      }
+    },
+    "touchCollapsed": {
+      "visible": 1,
+      "small": []
+    },
+    "touchOpen": {
+      "visible": 8,
+      "small": []
+    },
+    "uiCollapsed": 0.09581320634341961,
+    "uiOpen": 0.18586059970834853,
+    "rdLive": {
+      "packed": false,
+      "size": {
+        "width": 384,
+        "height": 831
+      },
+      "caps": {
+        "colorFloat": true,
+        "colorHalf": true,
+        "renderable": true,
+        "linear": true
+      },
+      "steps": 8
+    },
+    "rdBypass": 0,
+    "tabHide": {
+      "framesBeforeHide": 107,
+      "framesAfterHide": 107,
+      "paused": true
+    },
+    "contextLoss": {
+      "lostOk": true,
+      "afterLoss": {
+        "frameIndex": 110,
+        "timeSec": 4.817100000000239,
+        "dpr": 2,
+        "hidden": false,
+        "lost": false,
+        "paused": false,
+        "width": 780,
+        "height": 1688,
+        "rafActive": true
+      }
+    },
+    "audio": {
+      "hasAudio": true,
+      "decode": false
+    },
+    "shots": {
+      "idle": "shader-stack-390x844-idle.jpg",
+      "stir": "shader-stack-390x844-stir.jpg",
+      "inspector": "shader-stack-390x844-inspector.jpg",
+      "scrub": "shader-stack-390x844-scrub.jpg"
+    }
+  },
+  "retina": {
+    "tag": "780x1688",
+    "viewport": {
+      "width": 780,
+      "height": 1688
+    },
+    "consoleErrors": [],
+    "failed": [],
+    "idle": {
+      "meanLuminance": 33.16627136223801,
+      "meanSaturation": 0.6241249012574838,
+      "clippedShare": 0,
+      "meanHue": 256.91927947036584,
+      "samples": 82290
+    },
+    "presets": {
+      "turing-coral": {
+        "meanLuminance": 33.13727207435355,
+        "meanSaturation": 0.6241893636852026,
+        "clippedShare": 0,
+        "meanHue": 256.9486890900719,
+        "samples": 82290
+      },
+      "amber-lens": {
+        "meanLuminance": 33.143994942259944,
+        "meanSaturation": 0.6240405896254492,
+        "clippedShare": 0,
+        "meanHue": 257.00912741122136,
+        "samples": 82290
+      },
+      "clean-mandala": {
+        "meanLuminance": 40.806649461650764,
+        "meanSaturation": 0.47285831551393176,
+        "clippedShare": 0,
+        "meanHue": 263.94156939716737,
+        "samples": 82290
+      },
+      "prism-bloom": {
+        "meanLuminance": 34.42187588040536,
+        "meanSaturation": 0.5817218514129916,
+        "clippedShare": 0,
+        "meanHue": 255.16228554403386,
+        "samples": 82290
+      },
+      "kaleido-cathedral": {
+        "meanLuminance": 50.200813714902445,
+        "meanSaturation": 0.49106570858768867,
+        "clippedShare": 0,
+        "meanHue": 253.0688188475139,
+        "samples": 82290
+      },
+      "liquid-film": {
+        "meanLuminance": 39.96605523876917,
+        "meanSaturation": 0.5216995707587986,
+        "clippedShare": 0,
+        "meanHue": 253.95956505556734,
+        "samples": 82290
+      },
+      "warp-garden": {
+        "meanLuminance": 40.30575652203474,
+        "meanSaturation": 0.5020951042552146,
+        "clippedShare": 0,
+        "meanHue": 254.22014867372587,
+        "samples": 82290
+      },
+      "mechanical": {
+        "meanLuminance": 38.298307643688126,
+        "meanSaturation": 0.5119912385441766,
+        "clippedShare": 0,
+        "meanHue": 254.38812413224264,
+        "samples": 82290
+      },
+      "cinematic": {
+        "meanLuminance": 49.93337091747325,
+        "meanSaturation": 0.3049641065150925,
+        "clippedShare": 0,
+        "meanHue": 255.32088566806925,
+        "samples": 82290
+      },
+      "elemental": {
+        "meanLuminance": 47.0073294908188,
+        "meanSaturation": 0.4033239055840187,
+        "clippedShare": 0,
+        "meanHue": 176.20874186098962,
+        "samples": 82290
+      },
+      "euphoria": {
+        "meanLuminance": 65.09249588292937,
+        "meanSaturation": 0.4476415992891108,
+        "clippedShare": 0,
+        "meanHue": 240.0901921781445,
+        "samples": 82290
+      },
+      "feedback-echo": {
+        "meanLuminance": 56.82469491559907,
+        "meanSaturation": 0.4367293165230282,
+        "clippedShare": 0,
+        "meanHue": 229.27250242046264,
+        "samples": 82290
+      },
+      "agx-punchy": {
+        "meanLuminance": 68.51866221176984,
+        "meanSaturation": 0.5074438377592255,
+        "clippedShare": 0,
+        "meanHue": 250.913466397305,
+        "samples": 82290
+      },
+      "aces-cinema": {
+        "meanLuminance": 40.61782018712522,
+        "meanSaturation": 0.636954714790276,
+        "clippedShare": 0,
+        "meanHue": 259.66503089613775,
+        "samples": 82290
+      },
+      "nordic-editorial": {
+        "meanLuminance": 32.52884104506644,
+        "meanSaturation": 0.6355373810179022,
+        "clippedShare": 0,
+        "meanHue": 256.0242268029308,
+        "samples": 82290
+      },
+      "noir": {
+        "meanLuminance": 23.175517657069687,
+        "meanSaturation": 0.4392977129060537,
+        "clippedShare": 0,
+        "meanHue": 248.97067603923483,
+        "samples": 82290
+      },
+      "duotone-pop": {
+        "meanLuminance": 23.177380184715748,
+        "meanSaturation": 0.44035906538568365,
+        "clippedShare": 0,
+        "meanHue": 248.96788324865537,
+        "samples": 82290
+      },
+      "vintage-print": {
+        "meanLuminance": 52.97500106938848,
+        "meanSaturation": 0.36673971601315625,
+        "clippedShare": 0,
+        "meanHue": 350.516599097947,
+        "samples": 82290
+      },
+      "tilt-diorama": {
+        "meanLuminance": 41.17951348400349,
+        "meanSaturation": 0.5817982699958639,
+        "clippedShare": 0,
+        "meanHue": 256.43392958053664,
+        "samples": 82290
+      },
+      "warp-melt": {
+        "meanLuminance": 48.12303564465737,
+        "meanSaturation": 0.5387492310320795,
+        "clippedShare": 0,
+        "meanHue": 259.87103689577896,
+        "samples": 82290
+      },
+      "print-shop": {
+        "meanLuminance": 38.81910606874556,
+        "meanSaturation": 0.5422176045015454,
+        "clippedShare": 0,
+        "meanHue": 254.81869657163674,
+        "samples": 82290
+      },
+      "glass-lens": {
+        "meanLuminance": 48.11017312673685,
+        "meanSaturation": 0.47068017889268415,
+        "clippedShare": 0,
+        "meanHue": 245.54572103335886,
+        "samples": 82290
+      },
+      "fluid-memory": {
+        "meanLuminance": 48.400587215934834,
+        "meanSaturation": 0.4529679225726823,
+        "clippedShare": 0,
+        "meanHue": 245.54233855742618,
+        "samples": 82290
+      },
+      "impossible-portal": {
+        "meanLuminance": 58.6202219856526,
+        "meanSaturation": 0.2802047395735764,
+        "clippedShare": 0,
+        "meanHue": 321.0134618788837,
+        "samples": 82290
+      },
+      "fusion-braid": {
+        "meanLuminance": 51.77408916763867,
+        "meanSaturation": 0.4447320013375637,
+        "clippedShare": 0,
+        "meanHue": 255.63376015497295,
+        "samples": 82290
+      }
+    },
+    "touchCollapsed": {
+      "visible": 1,
+      "small": []
+    },
+    "touchOpen": {
+      "visible": 8,
+      "small": []
+    },
+    "uiCollapsed": 0.040540979310973384,
+    "uiOpen": 0.08556467599343784,
+    "rdLive": {
+      "packed": false,
+      "size": {
+        "width": 384,
+        "height": 831
+      },
+      "caps": {
+        "colorFloat": true,
+        "colorHalf": true,
+        "renderable": true,
+        "linear": true
+      },
+      "steps": 8
+    },
+    "rdBypass": 8,
+    "tabHide": {
+      "framesBeforeHide": 96,
+      "framesAfterHide": 96,
+      "paused": true
+    },
+    "contextLoss": {
+      "lostOk": true,
+      "afterLoss": {
+        "frameIndex": 99,
+        "timeSec": 4.5166000000000635,
+        "dpr": 2,
+        "hidden": false,
+        "lost": false,
+        "paused": false,
+        "width": 1560,
+        "height": 3376,
+        "rafActive": true
+      }
+    },
+    "audio": {
+      "hasAudio": true,
+      "decode": false
+    },
+    "shots": {
+      "idle": "shader-stack-780x1688-idle.jpg",
+      "stir": "shader-stack-780x1688-stir.jpg",
+      "inspector": "shader-stack-780x1688-inspector.jpg",
+      "scrub": "shader-stack-780x1688-scrub.jpg"
+    }
+  },
+  "audioResult": {
+    "info": {
+      "duration": 10,
+      "name": "tone-10s.wav"
+    },
+    "currentTime": 8.22638,
+    "duration": 10,
+    "usedDecodeAudioData": false
+  }
+}

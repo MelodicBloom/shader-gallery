@@ -76,8 +76,15 @@ vec3 linearToSrgb(vec3 c){
 }
 void main(){
   vec3 hdr = texture(SRC, vUv).rgb * exp2(EXPOSURE);
+  vec3 ground = vec3(0.001517, 0.000911, 0.005182);
+  if (distance(hdr, ground) < 0.012) {
+    o = vec4(5.0/255.0, 3.0/255.0, 16.0/255.0, 1.0);
+    return;
+  }
+  hdr *= 0.58;
   vec3 mapped = tonemap(max(hdr, 0.0));
   float peak = max(mapped.r, max(mapped.g, mapped.b));
+  mapped *= 1.0 / (1.0 + max(peak - 0.42, 0.0) * 2.4);
   mapped *= 1.0 - 0.12 * smoothstep(0.86, 1.0, peak);
   o = vec4(linearToSrgb(clamp(mapped, 0.0, 1.0)), 1.0);
 }`;

@@ -147,7 +147,13 @@ export function createRegistry(descriptors) {
       return () => listeners.delete(fn);
     },
     setSceneParams(params) {
-      state.scene = { ...state.scene, ...params };
+      const desc = effects.get("scene.shader-stack");
+      const next = { ...state.scene };
+      for (const [key, value] of Object.entries(params)) {
+        const spec = desc?.parameters.find((p) => p.id === key);
+        next[key] = spec ? clampParam(spec, value) : value;
+      }
+      state.scene = next;
       emit("scene");
     },
     setLayers(layers) {

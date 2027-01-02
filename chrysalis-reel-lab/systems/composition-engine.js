@@ -5,7 +5,7 @@
 
 const DPR_FLOOR = 0.75;
 const DPR_CAP = 2;
-const MAX_PIXELS = 2_200_000;
+const MAX_PIXELS = 6_000_000;
 const SLOW_MS = 20;
 const SLOW_WINDOW = 12;
 
@@ -47,7 +47,8 @@ export function createCompositionEngine({
   let lastNow = 0;
   let cssW = 1;
   let cssH = 1;
-  let dpr = Math.min(window.devicePixelRatio || 1, DPR_CAP);
+  const lockDpr = new URLSearchParams(location.search).get("dpr");
+  let dpr = lockDpr ? Math.min(Number(lockDpr) || 1, DPR_CAP) : Math.min(window.devicePixelRatio || 1, DPR_CAP);
   let slowCount = 0;
   let lost = false;
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -93,12 +94,27 @@ export function createCompositionEngine({
     return backing;
   }
 
+  let fastCount = 0;
+  const dprCeil = Math.min(window.devicePixelRatio || 1, DPR_CAP);
   function adapt(dtMs) {
-    if (dtMs > SLOW_MS) slowCount += 1;
-    else slowCount = Math.max(0, slowCount - 1);
+    if (lockDpr) return;
+    if (dtMs > SLOW_MS) {
+      slowCount += 1;
+      fastCount = 0;
+    } else if (dtMs < 16) {
+      fastCount += 1;
+      slowCount = Math.max(0, slowCount - 1);
+    } else {
+      slowCount = Math.max(0, slowCount - 1);
+      fastCount = Math.max(0, fastCount - 1);
+    }
     if (slowCount >= SLOW_WINDOW && dpr > DPR_FLOOR) {
       dpr = Math.max(DPR_FLOOR, +(dpr - 0.25).toFixed(2));
       slowCount = 0;
+      applySize();
+    } else if (fastCount >= SLOW_WINDOW * 2 && dpr < dprCeil) {
+      dpr = Math.min(dprCeil, +(dpr + 0.25).toFixed(2));
+      fastCount = 0;
       applySize();
     }
   }
