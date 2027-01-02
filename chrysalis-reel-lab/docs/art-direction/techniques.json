@@ -1,0 +1,824 @@
+{
+  "generated": "2027-01-02",
+  "license_policy": "Inspired, never copy protected assets/text/logos. (a) = reusable under a permissive license with attribution; (b) = measurements/technique only.",
+  "techniques": [
+    {
+      "id": "T01",
+      "name": "Stable-fluids dye stir with high-res dye and low-res velocity",
+      "source": "https://www.originkit.dev/components/aura-cursor?preset=base",
+      "evidence": [
+        "src",
+        "glsl",
+        "obs"
+      ],
+      "values": {
+        "sim_resolution_short_side": 128,
+        "dye_resolution_short_side": 1440,
+        "pressure_iterations": 20,
+        "pressure_decay": 0.05,
+        "velocity_dissipation": 2,
+        "density_dissipation": 3.5,
+        "curl": 3,
+        "splat_radius_uniform": 0.002,
+        "splat_force": 6000,
+        "dt_cap_s": 0.016666,
+        "decay_formula": "1/(1 + dissipation*dt)",
+        "splat_profile": "exp(-dot(p,p)/radius)",
+        "textures": "RGBA16F/RG16F/R16F"
+      },
+      "algorithm": "Semi-Lagrangian advection of velocity and dye; curl → vorticity confinement → divergence → pressure decay → 20 Jacobi iterations → gradient subtract → advect velocity → advect dye. Pointer delta × splatForce splats velocity; gaussian dye splat.",
+      "why_it_matters": "Benchmark stir feel: thin translucent smoky ribbon, curled tip, soft edges.",
+      "license": "(b) measurements/technique only — re-implement originally",
+      "chrysalis_use": [
+        "ink-bloom",
+        "solstice-fluid",
+        "hub fluid cursor"
+      ]
+    },
+    {
+      "id": "T02",
+      "name": "Continuous palette walk instead of random colour picks",
+      "source": "https://www.originkit.dev/components/aura-cursor?preset=base",
+      "evidence": [
+        "src"
+      ],
+      "values": {
+        "laps_per_second": 0.125,
+        "blend": "linear RGB between neighbouring stops, wrapped",
+        "tint_dark_backdrop": 0.5,
+        "tint_light_backdrop": 0.85
+      },
+      "algorithm": "phase = (phase + dt*0.125) mod 1; colour = lerp(stop[i], stop[i+1], fract(phase*n)).",
+      "why_it_matters": "One stroke stays one hue and drifts; no strobing.",
+      "license": "(b) measurements/technique only — re-implement originally",
+      "chrysalis_use": [
+        "ink-bloom",
+        "solstice-fluid"
+      ]
+    },
+    {
+      "id": "T03",
+      "name": "Soft-knee dye display (no hard threshold)",
+      "source": "https://www.originkit.dev/components/ink-flow-field",
+      "evidence": [
+        "src"
+      ],
+      "values": {
+        "rolloff": "c / (1 + 0.8*c)",
+        "alpha": "max(c.r,c.g,c.b)",
+        "premultiplied": true
+      },
+      "algorithm": "Compress highlights smoothly so overlapping filaments stay brighter than single ones without clipping to flat slabs.",
+      "why_it_matters": "Directly addresses the Ink Bloom mustard-slab failure caused by dens = pow(smoothstep(.045,.20,dens),1.18).",
+      "license": "(b) measurements/technique only — re-implement originally",
+      "chrysalis_use": [
+        "ink-bloom",
+        "solstice-fluid"
+      ]
+    },
+    {
+      "id": "T04",
+      "name": "Frame-rate independent injection and deterministic seeds",
+      "source": "https://www.originkit.dev/components/ink-flow-field",
+      "evidence": [
+        "src"
+      ],
+      "values": {
+        "inject_rate_per_s": 4.5,
+        "seeds": [
+          [
+            0.28,
+            0.62,
+            140,
+            60
+          ],
+          [
+            0.66,
+            0.38,
+            -120,
+            90
+          ],
+          [
+            0.5,
+            0.5,
+            40,
+            -140
+          ]
+        ],
+        "drift_path": "x=0.5+0.32 sin(0.55t) cos(0.17t); y=0.5+0.28 sin(0.43t+1.7)",
+        "velocity_dissipation": 0.2,
+        "pressure_decay": 0.8,
+        "dye_res": 512,
+        "sim_res": 128,
+        "dpr_cap": 1.5
+      },
+      "algorithm": "Inject dye × dt; autonomous stirrer uses incommensurate frequencies and its measured frame delta as force.",
+      "why_it_matters": "Same look at 60/120 Hz; comparable QA runs.",
+      "license": "(b) measurements/technique only — re-implement originally",
+      "chrysalis_use": [
+        "ink-bloom",
+        "solstice-fluid"
+      ]
+    },
+    {
+      "id": "T05",
+      "name": "Dye lifetime in seconds + outward fade",
+      "source": "https://www.originkit.dev/components/fluidtrail",
+      "evidence": [
+        "src"
+      ],
+      "values": {
+        "dissipation_from_duration": "3/dur (≈95% gone after dur s)",
+        "outward_drift": "0.6*dt toward edges",
+        "dpr_cap": 1.5,
+        "curl": 30,
+        "dye_resolution": 1024
+      },
+      "algorithm": "Expose trail life as seconds; optional radial drift makes dye spread outward while fading.",
+      "license": "(b) measurements/technique only — re-implement originally",
+      "chrysalis_use": [
+        "ink-bloom",
+        "solstice-fluid"
+      ],
+      "note": "Observed look was separated beads; keep splat spacing below radius for continuous ribbons."
+    },
+    {
+      "id": "T06",
+      "name": "Spring-chain pointer trail with idle fade",
+      "source": "https://www.originkit.dev/components/inkbleed-cursor",
+      "evidence": [
+        "src"
+      ],
+      "values": {
+        "stiffness_per_s2": 720,
+        "retain_per_frame_60hz": 0.5,
+        "spacing_pull_tau_s": 0.028,
+        "taper_opacity": "1 - i/N",
+        "taper_scale": "1 - 0.5 i/N",
+        "idle_fade_s": 1.5,
+        "idle_ease": "cubic-bezier(0.4,0,0.2,1)",
+        "wake_s": 0.2,
+        "dt_clamp_s": 0.05,
+        "count": 30,
+        "size_px": 20
+      },
+      "algorithm": "Each node springs toward the previous node, velocity decays per frame, spacing constraint pulls nodes apart.",
+      "license": "(b) measurements/technique only — re-implement originally",
+      "chrysalis_use": [
+        "ribbon-reef",
+        "hub cursor"
+      ]
+    },
+    {
+      "id": "T07",
+      "name": "Nacre / pearlescent glass discs (Canvas 2D shading model)",
+      "source": "https://www.originkit.dev/components/nacre-spine",
+      "evidence": [
+        "src",
+        "obs"
+      ],
+      "values": {
+        "palette": [
+          "#F4F5F9",
+          "#BCE9E0",
+          "#8CCDF2",
+          "#5B7BF0",
+          "#3A2AE0",
+          "#7A3CF0",
+          "#D6BEF7"
+        ],
+        "background": "#161618",
+        "lambert": "0.44+0.56*L",
+        "fresnel": "(1-facing)^3",
+        "iridescence_phase": "facing*3.4 + (i/n)*2π + t*0.15",
+        "pastel": "(205+50 sin k, 214+41 sin(k+2.1), 242+13 sin(k+4.2))",
+        "glass_alpha": "clearA + (1-clearA)(1-facing)^1.6, clearA = 1-0.78*translucency/10",
+        "rim_width_px": "clamp(0.055*major+0.4, 0.5, 2.6)",
+        "fog": 0.24,
+        "discs": 221
+      },
+      "algorithm": "Per-disc Lambert + view-dependent pastel iridescence strongest at grazing angles; clear head-on, opaque edge-on; aerial fade to ground.",
+      "why_it_matters": "Cheap, physically motivated nacre without WebGL transmission.",
+      "license": "(b) measurements/technique only — re-implement originally",
+      "chrysalis_use": [
+        "orb-fractal",
+        "creature-stage iris",
+        "marble-voyage"
+      ]
+    },
+    {
+      "id": "T08",
+      "name": "Caustic/satin weave with gaussian waist, analytic band-limit and field-gradient specular",
+      "source": "https://www.originkit.dev/components/caustic-weave",
+      "evidence": [
+        "src",
+        "glsl"
+      ],
+      "values": {
+        "folds": 14,
+        "pinch": 2.2,
+        "pinch_width": 3,
+        "angle_deg": -45,
+        "cross_freq": 4,
+        "cross_mix": 0.25,
+        "warp_amount": 2,
+        "warp_detail": 2,
+        "ramp_power": 5.5,
+        "spec_bump": 1.6,
+        "spec_shine": 14,
+        "light_dir": [
+          -0.5503,
+          0.6003,
+          0.5803
+        ],
+        "glow": 3,
+        "glow_mask": "smoothstep(0.72,1.0,shaped)",
+        "grain_amplitude": 0.015,
+        "bandlimit": "1/(1+0.35*fw^2)",
+        "dpr_cap": 2,
+        "detune": 0.86
+      },
+      "algorithm": "Feedback domain warp → gaussian waist compresses carrier period → sine carrier + detuned cross term → pow ramp → normal from analytic phase gradient → specular; analytic band-limit where frequency exceeds pixel.",
+      "license": "(b) measurements/technique only — re-implement originally",
+      "chrysalis_use": [
+        "ribbon-reef",
+        "shader-stack layer",
+        "solstice-fluid"
+      ]
+    },
+    {
+      "id": "T09",
+      "name": "Dispersive liquid glass (three-sample refraction)",
+      "source": "https://www.originkit.dev/components/liquid-glass-cube",
+      "evidence": [
+        "src"
+      ],
+      "values": {
+        "ior_default": 1.89,
+        "ior_map": "1.05 + refraction*0.042",
+        "dispersion_default": 0.08,
+        "dispersion_map": "dispersion*0.004",
+        "fresnel_exponent": 5,
+        "backface_weight": 0.45,
+        "gloss_exponent_default": 700,
+        "alpha": "0.05 + rim*0.85 + spec*0.75 + (1-clarity)*0.16 + face*0.1",
+        "face_separation": "0.72 + 0.55*smoothstep(-0.35,0.9,N·KEY)"
+      },
+      "algorithm": "Refract view ray three times with eta·(1±d) for R/B; mix with reflected room by Fresnel rim; alpha carried by rim and highlights so faces stay clear.",
+      "license": "(b) measurements/technique only — re-implement originally",
+      "chrysalis_use": [
+        "orb-fractal",
+        "marble-voyage marble",
+        "spatial engine materials"
+      ]
+    },
+    {
+      "id": "T10",
+      "name": "Pointer-steered prism film with mid-tone thin-film coat",
+      "source": "https://www.originkit.dev/components/prism-film",
+      "evidence": [
+        "src"
+      ],
+      "values": {
+        "rest_split_px": 3,
+        "pointer_split_px": 14,
+        "reach_px": 260,
+        "smear_s": 0.012,
+        "hue_shift": "sin(phase)*(0.07+0.1*w)*coat",
+        "coat_mask": "smoothstep(0.04,0.28,I)*(1-smoothstep(0.72,1,I))",
+        "sat_boost": 0.22,
+        "easing": {
+          "presence": "1-exp(-5dt)",
+          "position": "1-exp(-16dt)",
+          "velocity": "1-exp(-8dt)",
+          "tilt_rate_per_s": 4
+        },
+        "dither_amplitude": "±0.5/255 at 24 fps",
+        "field_resolution": "half"
+      },
+      "algorithm": "Split R and B along a slowly turning axis; pointer proximity and velocity widen the split; thin-film hue only in mid intensities.",
+      "license": "(b) measurements/technique only — re-implement originally",
+      "chrysalis_use": [
+        "shader-stack",
+        "chrysalis-dither-shift",
+        "tunnel"
+      ]
+    },
+    {
+      "id": "T11",
+      "name": "Triangle-distributed dither + exposure shoulder + ACES post",
+      "source": "https://orchestrated.nl/ (Awwwards SOTD + Dev Award)",
+      "evidence": [
+        "glsl"
+      ],
+      "values": {
+        "dither": "(h1 + h2 - 1) * 2/255, masked to lit areas",
+        "exposure_shoulder": "1 - exp(-c*exposure)",
+        "tonemap": "ACES + linear-to-gamma",
+        "vignette": "1 - dot(q,q)^2 * 4",
+        "bloom_prefilter": "max(0, brightness - threshold) * strength^2",
+        "downsample": "4-tap box × 0.25 × (1 + passBoost)"
+      },
+      "algorithm": "Render HDR → threshold bloom → ACES → gamma → vignette → triangular noise to kill banding.",
+      "license": "(b) measurements/technique only — re-implement originally",
+      "chrysalis_use": [
+        "all scenes",
+        "HDR pack"
+      ]
+    },
+    {
+      "id": "T12",
+      "name": "Luminance-dependent film grain at 24 fps",
+      "source": "https://www.monkay.co/ (Awwwards nominee)",
+      "evidence": [
+        "glsl"
+      ],
+      "values": {
+        "grain_rate_fps": 24,
+        "amplitude": "0.05 + 0.18*light"
+      },
+      "algorithm": "Grain updates on a 24 fps clock and is stronger where the image is lit, like film stock.",
+      "license": "(b) measurements/technique only — re-implement originally",
+      "chrysalis_use": [
+        "chrysalis-dither-shift",
+        "shader-stack Print Shop"
+      ]
+    },
+    {
+      "id": "T13",
+      "name": "Underdamped cloth follow-through with staggered throw",
+      "source": "https://www.originkit.dev/components/iridescent-reverie",
+      "evidence": [
+        "src"
+      ],
+      "values": {
+        "zeta_default": 0.55,
+        "zeta_formula": "0.85 - 0.6*(followThrough/100)",
+        "rise_ms": 1140,
+        "hold_ms": 1650,
+        "fall_ms": 2650,
+        "stagger_ms": 30,
+        "velocity_tau_s": 0.04,
+        "substeps": 2,
+        "grain_cell_css_px": 1.5
+      },
+      "algorithm": "Sheet bend driven by its own velocity through a spring-damper; edges trail, wobble after landing.",
+      "license": "(b) measurements/technique only — re-implement originally",
+      "chrysalis_use": [
+        "ribbon-reef",
+        "petal-portals"
+      ]
+    },
+    {
+      "id": "T14",
+      "name": "Marangoni cell formation in poured paint",
+      "source": "https://www.originkit.dev/components/acrylic-pour",
+      "evidence": [
+        "src",
+        "doc"
+      ],
+      "values": {
+        "grid_cols": 160,
+        "cup_layers": 28,
+        "K_marangoni": 18,
+        "surfactant_decay_per_s": 0.45,
+        "step_s": 0.008333333333333333,
+        "max_substeps": 6,
+        "dpr_cap": 2
+      },
+      "algorithm": "u = −K∇c drives cells; porous-medium spreading; conservative film transport; shading from film height.",
+      "license": "(b) measurements/technique only — re-implement originally",
+      "chrysalis_use": [
+        "ink-bloom",
+        "kaleido-glyph atelier"
+      ]
+    },
+    {
+      "id": "T15",
+      "name": "Area-true halftone dots with merge cap",
+      "source": "https://www.originkit.dev/components/halftone-bloom",
+      "evidence": [
+        "src"
+      ],
+      "values": {
+        "grid_turn_rad": 0.32,
+        "radius": "cell*sqrt(lvl^0.9/π)",
+        "cap_cells": 0.55,
+        "rest_presence": 0.42,
+        "swell": 1.1
+      },
+      "algorithm": "Dot area proportional to tone; cap below half-diagonal so dots never merge.",
+      "license": "(b) measurements/technique only — re-implement originally",
+      "chrysalis_use": [
+        "chrysalis-dither-shift",
+        "shader-stack"
+      ]
+    },
+    {
+      "id": "T16",
+      "name": "Inspector-style control panel and preset UX",
+      "source": "https://www.originkit.dev/components/aura-cursor?preset=base",
+      "evidence": [
+        "css",
+        "obs",
+        "src"
+      ],
+      "values": {
+        "panel_width_px": 292,
+        "row_label_px": 13,
+        "control_column_px": 150,
+        "control_height_px": 36,
+        "radius_px": 10,
+        "slider_track": "100x36",
+        "segmented": "2x73x32",
+        "undo_redo": "28x32",
+        "motion": "220ms cubic-bezier(0.16,1,0.3,1)",
+        "groups": [
+          "Layout",
+          "Animation",
+          "Colors",
+          "Advanced"
+        ]
+      },
+      "algorithm": "Label left / control right rows; slider + numeric field + steppers; variant dropdown with undo/redo; plain-language prop descriptions; advanced disclosure.",
+      "license": "(b) measurements/technique only — re-implement originally",
+      "chrysalis_use": [
+        "shared control deck"
+      ]
+    },
+    {
+      "id": "T17",
+      "name": "Scroll-driven material narrative in one continuous scene",
+      "source": "https://uberdesigner.ai/t/nacre",
+      "evidence": [
+        "doc",
+        "obs"
+      ],
+      "values": {
+        "chapters": [
+          "Discovery",
+          "Reveal",
+          "Awakening",
+          "Conversation",
+          "Possibilities",
+          "Connection"
+        ],
+        "palette": [
+          "#080910",
+          "#12152B",
+          "#F3E9DB",
+          "#E5C4D0",
+          "#A69AC9",
+          "#DDE1F5"
+        ]
+      },
+      "algorithm": "One scene, camera and material state keyed to scroll chapters; material transforms (shell → nacre → pearl → lit glass).",
+      "license": "(b) measurements/technique only — re-implement originally",
+      "chrysalis_use": [
+        "hub",
+        "reel sequencing"
+      ]
+    },
+    {
+      "id": "T18",
+      "name": "Deterministic frame-exact capture hook",
+      "source": "https://uberdesigner.ai/t/specimen-lenticular",
+      "evidence": [
+        "doc"
+      ],
+      "values": {
+        "query": "?rec",
+        "hook": "window.__render(t)"
+      },
+      "algorithm": "Expose a render(t) that draws the exact frame for time t so recordings are reproducible.",
+      "license": "(b) measurements/technique only — re-implement originally",
+      "chrysalis_use": [
+        "export studio",
+        "QA recordings"
+      ]
+    },
+    {
+      "id": "T19",
+      "name": "Thickness-dependent amber glass with spectral edge accents",
+      "source": "https://pano.vasa.works/item/graphics/fUys1Yg",
+      "evidence": [
+        "image",
+        "doc"
+      ],
+      "values": {
+        "catalog_palette": [
+          "#DBD1CC",
+          "#A83319",
+          "#C7724E"
+        ],
+        "proposed_ior": [
+          1.45,
+          1.55
+        ],
+        "proposed_dispersion": [
+          0.01,
+          0.04
+        ]
+      },
+      "algorithm": "Let thicker glass shift transmitted light toward deep red and thin edges toward amber, using Beer–Lambert absorption. Keep spectral fringes to specular and grazing edges. The reference itself sits on a light neutral ground.",
+      "why_it_matters": "Gives Shader Stack a warm glass preset distinct from its blue-violet presets.",
+      "license": "(b) measurements/technique only — re-implement originally",
+      "chrysalis_use": [
+        "shader-stack",
+        "ink-bloom"
+      ],
+      "note": "Palette is PANO catalog metadata. IOR and dispersion are proposed values."
+    },
+    {
+      "id": "T20",
+      "name": "Opalescent ridged surface against matte dark rock",
+      "source": "https://pano.vasa.works/item/graphics/MFvmDKz",
+      "evidence": [
+        "image",
+        "doc"
+      ],
+      "values": {
+        "catalog_palette": [
+          "#DFCEEB",
+          "#292533",
+          "#B0A9CF",
+          "#8F87AB",
+          "#7F6E8A"
+        ],
+        "proposed_film_nm": [
+          250,
+          600
+        ]
+      },
+      "algorithm": "Follow mandala contours with parallel fine ridges. Perturb normals by the ridge gradient, drive thin-film phase from view angle and thickness, and set the glossy result against a rough, nearly black surrounding surface.",
+      "why_it_matters": "Material contrast between glossy iridescence and matte roughness separates figure from ground without a global grade.",
+      "license": "(b) measurements/technique only — re-implement originally",
+      "chrysalis_use": [
+        "shader-stack",
+        "ink-bloom"
+      ],
+      "note": "Film thickness is proposed."
+    },
+    {
+      "id": "T21",
+      "name": "Beaded viscous ink with negative-space opening",
+      "source": "https://pano.vasa.works/item/motion/tldIBVM",
+      "evidence": [
+        "image"
+      ],
+      "values": {
+        "catalog_palette": [
+          "#B3B38B",
+          "#757847",
+          "#D9D9CA"
+        ],
+        "proposed": "optional secondary viscid preset; do not replace translucent Ink Bloom default"
+      },
+      "algorithm": "Blend overlapping droplets into one field and keep a clear central opening where the mandala remains visible. Shade the continuous field by its height gradient, using droplets only as an alternative viscous preset.",
+      "why_it_matters": "Shows a monochromatic, low-chroma ink treatment for a sage preset.",
+      "license": "(b) measurements/technique only — re-implement originally",
+      "chrysalis_use": [
+        "ink-bloom"
+      ],
+      "note": "Only a still was available. No timing or solver data."
+    },
+    {
+      "id": "T22",
+      "name": "Monochrome viscous strokes with shrinking and merging contours",
+      "source": "https://pano.vasa.works/item/motion/yYs_u1z",
+      "evidence": [
+        "image"
+      ],
+      "values": {
+        "catalog_palette": [
+          "#FFFFFF",
+          "#000000",
+          "#C8C8C8",
+          "#3E3E3E",
+          "#838383"
+        ],
+        "proposed_antialias": "1 - smoothstep(w - fwidth(sd), w + fwidth(sd), sd)"
+      },
+      "algorithm": "For the Sumi ink-wash alternative, build closed stroke contours in an SDF or pigment field and antialias the edge over one pixel. Preserve interior holes so the mandala shows through.",
+      "why_it_matters": "Provides a high-contrast monochrome alternative that does not hide the source artwork.",
+      "license": "(b) measurements/technique only — re-implement originally",
+      "chrysalis_use": [
+        "ink-bloom",
+        "shader-stack"
+      ],
+      "note": "Only a still was available; motion timings are unknown. The formula uses sd as distance to the stroke centerline and w as half-width."
+    },
+    {
+      "id": "T23",
+      "name": "Dark editorial stage for one luminous material",
+      "source": "https://pano.vasa.works/item/website-sections/dorianlods",
+      "evidence": [
+        "image",
+        "doc"
+      ],
+      "values": {
+        "catalog_palette": [
+          "#07010F",
+          "#6C6D79",
+          "#2B2C36",
+          "#454146",
+          "#B7B9C0"
+        ]
+      },
+      "algorithm": "Keep the page chrome near-monochrome on a near-black violet ground and reserve saturated iridescence for the central artwork.",
+      "why_it_matters": "Supports the existing Reel Lab rule that UI stays under 25% of the screen.",
+      "license": "(b) measurements/technique only — re-implement originally",
+      "chrysalis_use": [
+        "shader-stack",
+        "ink-bloom"
+      ],
+      "note": "Do not reuse the portfolio typography or crystal."
+    },
+    {
+      "id": "T24",
+      "name": "Frosted translucent solid read through edge and contact shadow",
+      "source": "https://pano.vasa.works/item/graphics/IC2Lzze",
+      "evidence": [
+        "image",
+        "doc"
+      ],
+      "values": {
+        "catalog_palette": [
+          "#EDEDED",
+          "#E3E3E3",
+          "#D4D4D4",
+          "#DBDBDB",
+          "#CCCCCC"
+        ],
+        "proposed_roughness": [
+          0.35,
+          0.6
+        ]
+      },
+      "algorithm": "Use rough transmission with a soft, darker contact edge. Define the form by overlapping facet planes and a soft shadow rather than a strong outline.",
+      "why_it_matters": "Adds a frosted glass variant beside clear glass.",
+      "license": "(b) measurements/technique only — re-implement originally",
+      "chrysalis_use": [
+        "shader-stack"
+      ],
+      "note": "Roughness range is proposed."
+    },
+    {
+      "id": "T25",
+      "name": "Layer-scoped effect cards linked to a live preview",
+      "source": "https://pano.vasa.works/item/ui-product/349989daa85a51131ab8e97fc064cbac",
+      "evidence": [
+        "image",
+        "doc"
+      ],
+      "additional_sources": [
+        "https://pano.vasa.works/item/ui-product/23b5d3acb7e07c22b50cc7b118dcb45c",
+        "https://21st.dev/ref/live-screen-spline/0c9729be7885e3e8"
+      ],
+      "values": {
+        "proposed_structure": "layer list -> selected layer -> material-specific parameters"
+      },
+      "algorithm": "Give each layer or effect its own compact card containing only relevant values, connected visually to the selected object. Keep the layer hierarchy separate from the selected layer's properties.",
+      "why_it_matters": "Replaces overlapping global tint sliders with controls scoped to one material.",
+      "license": "(b) measurements/technique only — re-implement originally",
+      "chrysalis_use": [
+        "shader-stack",
+        "ink-bloom"
+      ],
+      "note": "Spline entry is from a 21st.dev catalog description only; the screen was not viewed."
+    },
+    {
+      "id": "T26",
+      "name": "Scrub numeric labels and explicit edited-preset state",
+      "source": "https://21st.dev/@shehryarali8709/components/fine-tune-card",
+      "evidence": [
+        "src",
+        "image"
+      ],
+      "values": {
+        "easing": "cubic-bezier(0.23,1,0.32,1)",
+        "scrub": "start + ((clientX - startX) / 2) * step",
+        "shift_multiplier": 10,
+        "panel_max_width_px": 324,
+        "header_height_px": 40,
+        "field_height_px": 26,
+        "hover_highlight": "top/height 220ms; opacity 150ms",
+        "segment_transition_ms": 300
+      },
+      "algorithm": "Drag a parameter label to scrub with pointer capture; arrows step the value; type and press Enter for exact entry. Compare current values with the saved preset and show an Edited state when any differ.",
+      "why_it_matters": "Makes precise shader values editable and shows when a preset has been modified.",
+      "license": "(a) MIT, retain copyright and license notice — adapted from Beautiful UI, MIT © 2026 Shane Levine; 21st.dev author Shehryar Ali",
+      "chrysalis_use": [
+        "shader-stack",
+        "ink-bloom"
+      ],
+      "note": "Source rounds every value to an integer, which would break IOR, dispersion and RD F/k. Replace with fractional step snapping. Fields are 26px high; expand to at least 44px on touch. Reduced-motion CSS disables only the custom pop and shimmer animations."
+    },
+    {
+      "id": "T27",
+      "name": "Preset dock with labeled stable targets",
+      "source": "https://21st.dev/@manuarora700/components/floating-dock",
+      "evidence": [
+        "doc",
+        "image"
+      ],
+      "additional_sources": [
+        "https://21st.dev/@ruixen.ui/components/toolbar-dock",
+        "https://pano.vasa.works/item/ui-product/j6UchtA",
+        "https://21st.dev/ref/live-screen-typeform/4b79ed1824478739"
+      ],
+      "values": {
+        "proposed_target_px": 44,
+        "proposed_breakpoint_px": 640
+      },
+      "algorithm": "Show rendered thumbnails of the current mandala under each preset in a horizontal dock. Use separate desktop and mobile layouts. If a dock reveals labels through tooltips, also provide persistent accessible names.",
+      "why_it_matters": "Preset thumbnails show material differences that names alone do not.",
+      "license": "(a) MIT, retain copyright and license notice for Floating Dock only (21st.dev listing); PANO, Typeform and Ruixen references are (b)",
+      "chrysalis_use": [
+        "shader-stack",
+        "ink-bloom"
+      ],
+      "note": "21st search found no dedicated shader-preset gallery component. Render thumbnails internally from the owner's mandala. Avoid hover magnification on the actual preset thumbnails or keep hit areas fixed."
+    },
+    {
+      "id": "T28",
+      "name": "Non-modal snapping bottom sheet for mobile controls",
+      "source": "https://21st.dev/@animbits/components/specials-magnetic-drawer",
+      "evidence": [
+        "doc",
+        "image"
+      ],
+      "additional_sources": [
+        "https://21st.dev/@wensity/components/drawer",
+        "https://21st.dev/@coss.com/components/drawer",
+        "https://21st.dev/@adit-firdaus/components/sheet"
+      ],
+      "values": {
+        "proposed_peek": "one handle row, >= 44-48px",
+        "proposed_states": [
+          "collapsed",
+          "presets and quick controls",
+          "full inspector"
+        ],
+        "proposed_breakpoint_px": 640
+      },
+      "algorithm": "Use one control model with a side panel on desktop and a bottom sheet below 640px. Add a collapsed starting state, spring snapping, flick dismissal, and keyboard/button alternatives. Leave the canvas visible and undimmed while editing.",
+      "why_it_matters": "Keeps mobile controls collapsed by default and lets the user see live shader changes.",
+      "license": "(a) MIT, retain copyright and license notice (21st.dev listings for all four linked components)",
+      "chrysalis_use": [
+        "shader-stack",
+        "ink-bloom"
+      ],
+      "note": "Only catalog descriptions and the Magnetic Drawer preview were checked; code was not fetched. Magnetic Drawer preview dims the background, which is unsuitable for live editing. Adaptive Sheet becomes a centered dialog on desktop."
+    },
+    {
+      "id": "T29",
+      "name": "One history entry per completed gesture",
+      "source": "https://21st.dev/ref/live-screen-craft/f8cffc009f9286ff",
+      "evidence": [
+        "doc",
+        "inf"
+      ],
+      "additional_sources": [
+        "https://21st.dev/ref/live-screen-loom/c772956785be69c7",
+        "https://21st.dev/@shehryarali8709/components/fine-tune-card"
+      ],
+      "values": {
+        "proposed_commit": "pointerup / Enter / preset selection",
+        "proposed_cancel": "restore gesture start value"
+      },
+      "algorithm": "Keep undo and redo visibly available beside the preset name. Record the state at the start of a scrub and push one history entry when it ends; add preset changes and randomization as single entries. A new edit clears the redo stack.",
+      "why_it_matters": "Prevents a single slider drag from filling undo history with dozens of intermediate values.",
+      "license": "(b) measurements/technique only — re-implement originally",
+      "chrysalis_use": [
+        "shader-stack",
+        "ink-bloom"
+      ],
+      "note": "Craft and Loom descriptions only establish that editing interfaces include undo/redo or timelines. The coalescing behavior is a proposed design, not observed in those screens. Refero evidence was unavailable."
+    },
+    {
+      "id": "T30",
+      "name": "Compact pigment and preset swatch selection",
+      "source": "https://21st.dev/@keyframery/components/keyframery-color-picker",
+      "evidence": [
+        "doc"
+      ],
+      "additional_sources": [
+        "https://21st.dev/@originui/components/slider",
+        "https://21st.dev/@aloksivastava1025/components/cue-outline-inspector-panel",
+        "https://21st.dev/ref/live-screen-juicebox/7c3219b7da16c787"
+      ],
+      "values": {
+        "proposed": "separate built-in presets from user-saved presets; crossfade selected pigment"
+      },
+      "algorithm": "Present paired pigment presets as a short row of swatches, open the full color picker only from the active swatch, and separate built-in presets from the user's saved ones.",
+      "why_it_matters": "Keeps secondary color controls out of the main inspector.",
+      "license": "(a) MIT, retain copyright and license notice for the linked 21st.dev components; Juicebox screen is (b)",
+      "chrysalis_use": [
+        "ink-bloom",
+        "shader-stack"
+      ],
+      "note": "Catalog descriptions only. Juicebox groups general presets separately from organization presets."
+    }
+  ]
+}
