@@ -1,5 +1,5 @@
 // Chrysalis Three Lab core — original code, Jennipher Laura / MelodicBloom.
-// Libraries (vendored, see THREE-LAB.md): three r188 MIT, Rapier Apache-2.0,
+// Libraries (self-hosted in ./vendor/, see THREE-LAB.md): three r188 MIT, Rapier Apache-2.0,
 // GSAP no-charge licence, Tone.js MIT. Math notes inline.
 import * as THREE from 'three';
 import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
@@ -19,29 +19,29 @@ vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*m
 fragmentShader:`uniform sampler2D tDiffuse;uniform float uTime,uHue,uGlow,uBeat,uTouchAmt;uniform vec2 uTouch;varying vec2 vUv;
 vec3 hueRot(vec3 c,float a){float co=cos(a),si=sin(a);mat3 m=mat3(.299+.701*co+.168*si,.587-.587*co+.330*si,.114-.114*co-.5*si,.299-.299*co-.328*si,.587+.413*co+.035*si,.114-.114*co+.292*si,.299-.3*co+1.25*si,.587-.588*co-1.05*si,.114+.886*co-.203*si);return m*c;}
 void main(){vec2 d=vUv-.5;float r2=dot(d,d);
- float ca=(.0016+.004*r2)*(1.+uBeat*1.6);
+ float ca=(.0009+.0022*r2)*(1.+uBeat*1.2);
  vec3 col;col.r=texture2D(tDiffuse,vUv+d*ca*2.).r;col.g=texture2D(tDiffuse,vUv).g;col.b=texture2D(tDiffuse,vUv-d*ca*2.).b;
- float td=length(vUv-uTouch);col+=vec3(.9,.45,.85)*exp(-td*td*22.)*uTouchAmt*.35;
- col=hueRot(col,uHue);float lum=dot(col,vec3(.299,.587,.114));col=mix(vec3(lum),col,1.18);
- col*=uGlow*(1.-r2*.85);gl_FragColor=vec4(col,1.);}`};
+ float td=length(vUv-uTouch);col+=vec3(.75,.5,.8)*exp(-td*td*22.)*uTouchAmt*.18;
+ col=hueRot(col,uHue);float lum=dot(col,vec3(.299,.587,.114));col=mix(vec3(lum),col,1.07);
+ col*=uGlow*(1.-r2*.62);gl_FragColor=vec4(col,1.);}`};
 
-export function makeStage(canvas,{bloom=.85}={}){
+export function makeStage(canvas,{bloom=.4,env=.5,exposure=1.0}={}){
  const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',preserveDrawingBuffer:true});
  const dbg=renderer.getContext().getExtension('WEBGL_debug_renderer_info');
  const gpu=dbg?renderer.getContext().getParameter(dbg.UNMASKED_RENDERER_WEBGL):'';
  renderer.software=!gpu||/swiftshader|llvmpipe|software/i.test(gpu);
- renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.0;
- renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+ renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=exposure;
+ renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;
  const scene=new THREE.Scene();scene.fog=new THREE.FogExp2(0x07030f,.016);
  const camera=new THREE.PerspectiveCamera(55,1,.1,300);
  const pmrem=new THREE.PMREMGenerator(renderer);
- scene.environment=pmrem.fromScene(new RoomEnvironment(),.04).texture; // image-based lighting
+ scene.environment=pmrem.fromScene(new RoomEnvironment(),.04).texture;scene.environmentIntensity=env; // IBL, kept low so glass reads clear not milky
  const composer=new EffectComposer(renderer);
  composer.addPass(new RenderPass(scene,camera));
- const bloomPass=new UnrealBloomPass(new THREE.Vector2(390,844),bloom,.75,.72);
+ const bloomPass=new UnrealBloomPass(new THREE.Vector2(195,422),bloom,.5,.78); // half-res bloom: phone fps // threshold .78: bloom on highlights only
  composer.addPass(bloomPass);
  const grade=new ShaderPass(GradeShader);composer.addPass(grade);composer.addPass(new OutputPass());
- let dprCap=2,frames=0,slow=0;
+ let dprCap=renderer.software?1:2,frames=0,slow=0; // software QA at DPR1, phone DPR2 adaptive
  function resize(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio||1,dprCap);
   renderer.setPixelRatio(d);renderer.setSize(w,h);composer.setPixelRatio(d);composer.setSize(w,h);
   camera.aspect=w/h;camera.updateProjectionMatrix();}
@@ -56,18 +56,18 @@ export function makeStage(canvas,{bloom=.85}={}){
 // wedge motif, stamp it under rotations 2πk/n and reflection. Canvas painting.
 export function mandalaTexture(n=12,size=1024,hueBase=275){
  const c=document.createElement('canvas');c.width=c.height=size;const x=c.getContext('2d');
- x.fillStyle='#07030f';x.fillRect(0,0,size,size);x.translate(size/2,size/2);
+ x.fillStyle='#050310';x.fillRect(0,0,size,size);x.translate(size/2,size/2);
  const R=size*.48;
  for(let ring=0;ring<7;ring++){const rr=R*(.18+ring*.13);
   for(let k=0;k<n;k++){for(const s of[1,-1]){x.save();x.rotate(k*2*Math.PI/n);x.scale(1,s);
-   x.strokeStyle=`hsla(${hueBase+ring*38+k*4},92%,${58+ring*4}%,.85)`;x.lineWidth=2.4-ring*.18;
+   x.strokeStyle=`hsla(${hueBase+ring*17+k*2},78%,${46+ring*4}%,.8)`;x.lineWidth=2.0-ring*.15;
    x.beginPath();x.moveTo(rr*.35,0);x.bezierCurveTo(rr*.7,-rr*.34,rr*1.02,-rr*.12,rr,0);
    x.bezierCurveTo(rr*1.02,rr*.12,rr*.7,rr*.34,rr*.35,0);x.stroke();
-   x.fillStyle=`hsla(${hueBase+150+ring*30},95%,68%,.8)`;
+   x.fillStyle=`hsla(${hueBase+140+ring*16},85%,62%,.75)`;
    x.beginPath();x.arc(rr,0,3.2-ring*.25,0,7);x.fill();x.restore();}}}
- const g=x.createRadialGradient(0,0,0,0,0,R*.22);g.addColorStop(0,'rgba(255,230,180,.95)');g.addColorStop(1,'rgba(255,180,80,0)');
+ const g=x.createRadialGradient(0,0,0,0,0,R*.22);g.addColorStop(0,'rgba(232,200,122,.8)');g.addColorStop(1,'rgba(232,200,122,0)');
  x.fillStyle=g;x.beginPath();x.arc(0,0,R*.22,0,7);x.fill();
- const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t;
+ const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t;
 }
 // Spring-mass-damper: m x'' = k(target-x) - c x', semi-implicit Euler substeps.
 export class Spring{constructor(k=90,c=15){this.k=k;this.c=c;this.x=new THREE.Vector3();this.v=new THREE.Vector3();}
@@ -100,4 +100,49 @@ export function burst(scene,pos,color,count=42,speed=3.4){
  return {update(dt){age+=dt;const a=geo.attributes.position;
    for(let i=0;i<count;i++){v[i].y-=5.5*dt;a.array[i*3]+=v[i].x*dt;a.array[i*3+1]+=v[i].y*dt;a.array[i*3+2]+=v[i].z*dt;}
    a.needsUpdate=true;m.opacity=Math.max(0,1-age/1.15);if(age>1.15){scene.remove(pts);geo.dispose();m.dispose();return false;}return true;}};}
+// Internal fractal for glass cores: recursive branching + nested rings,
+// fine enough to read through transmission refraction (UON benchmark).
+export function fractalTexture(size=512,hueBase=272){
+ const c=document.createElement('canvas');c.width=c.height=size;const x=c.getContext('2d');
+ x.fillStyle='#0a0618';x.fillRect(0,0,size,size);x.translate(size/2,size/2);
+ const branch=(len,ang,depth)=>{if(depth===0||len<3)return;
+  const x2=Math.cos(ang)*len,y2=Math.sin(ang)*len;
+  x.strokeStyle=`hsla(${hueBase+depth*22},82%,${38+depth*7}%,.9)`;x.lineWidth=Math.max(.6,depth*.55);
+  x.beginPath();x.moveTo(0,0);x.lineTo(x2,y2);x.stroke();
+  x.save();x.translate(x2,y2);
+  branch(len*.72,ang-.48,depth-1);branch(len*.72,ang+.48,depth-1);branch(len*.6,ang,depth-1);
+  x.restore();};
+ for(let k=0;k<12;k++){x.save();x.rotate(k*Math.PI/6);branch(size*.17,0,5);x.restore();}
+ for(let ring=0;ring<5;ring++){x.strokeStyle=`hsla(${hueBase+ring*26},85%,${52+ring*6}%,.75)`;
+  x.lineWidth=1.6;x.beginPath();x.arc(0,0,size*(.1+ring*.085),0,7);x.stroke();
+  for(let k=0;k<24;k++){const a=k*Math.PI/12+ring*.13;
+   x.fillStyle=`hsla(${hueBase+150+ring*20},90%,70%,.9)`;
+   x.beginPath();x.arc(Math.cos(a)*size*(.1+ring*.085),Math.sin(a)*size*(.1+ring*.085),2.2,0,7);x.fill();}}
+ const g=x.createRadialGradient(0,0,0,0,0,size*.14);
+ g.addColorStop(0,'rgba(255,240,210,.95)');g.addColorStop(1,'rgba(232,200,122,0)');
+ x.fillStyle=g;x.beginPath();x.arc(0,0,size*.14,0,7);x.fill();
+ const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t;
+}
+// Her actual mandala artwork as a circular medallion texture (for glass
+// cores): circular crop baked to canvas, alphaTest edge, anisotropy 16 for
+// crisp high-MTF detail at glancing angles. Placeholder until image loads.
+export function mandalaDiscTexture(url,renderer){
+ const size=768,c=document.createElement('canvas');c.width=c.height=size;
+ const x=c.getContext('2d');x.fillStyle='#0a0618';x.beginPath();
+ x.arc(size/2,size/2,size/2,0,7);x.fill();
+ const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;
+ t.anisotropy=Math.min(16,renderer?renderer.capabilities.getMaxAnisotropy():8);
+ const img=new Image();
+ img.onload=()=>{x.clearRect(0,0,size,size);x.save();x.beginPath();
+  x.arc(size/2,size/2,size/2,0,7);x.clip();x.drawImage(img,0,0,size,size);x.restore();
+  x.strokeStyle='rgba(232,200,122,.85)';x.lineWidth=5;x.beginPath();
+  x.arc(size/2,size/2,size/2-3,0,7);x.stroke();t.needsUpdate=true;};
+ img.src=url;return t;
+}
+export function mandalaArtTexture(url,renderer,repeat){
+ const t=new THREE.TextureLoader().load(url);t.colorSpace=THREE.SRGBColorSpace;
+ t.anisotropy=Math.min(16,renderer?renderer.capabilities.getMaxAnisotropy():8);
+ if(repeat){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(repeat[0],repeat[1]);}
+ return t;
+}
 export const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;

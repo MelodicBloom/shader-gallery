@@ -1,85 +1,143 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Nebula Zoom — Chrysalis Reel Lab</title><style>html,body{margin:0;height:100%;background:#03020a;overflow:hidden;touch-action:none}canvas{display:block;width:100vw;height:100dvh}
-#hud{position:fixed;left:12px;top:12px;z-index:40;color:#f4eefc;font:600 12px system-ui;background:#0d0a18a8;border:1px solid #ffffff33;border-radius:14px;padding:10px 12px;max-width:min(320px,70vw);backdrop-filter:blur(10px)}
-#hud h1{font:400 22px Georgia,serif;margin:0 0 4px}#hud p{margin:3px 0;line-height:1.45;color:#e8def5}
-@media(max-width:640px){#hud p{display:none}#hud h1{font-size:18px}}</style></head><body>
-<canvas id="gl"></canvas><div id="hud"><h1>Nebula Zoom</h1><p>Endless dive. Drag to steer the vortex, pinch or scroll to change dive speed, double-tap to reverse. Touch is separate from audio reactivity.</p></div>
+<title>Nebula Zoom — Chrysalis Reel Lab</title><style>html,body{margin:0;height:100%;background:#050310;overflow:hidden;touch-action:none}canvas{display:block;width:100vw;height:100dvh}
+#hud{position:fixed;left:12px;top:12px;z-index:40;color:#f4eefc;font:600 12px system-ui;background:rgba(10,6,24,.68);border:1px solid rgba(232,200,122,.28);border-radius:16px;padding:9px 12px;max-width:min(300px,74vw);backdrop-filter:blur(12px)}
+#hud .bar{display:flex;align-items:center;gap:10px}
+#hud h1{font:400 17px Georgia,serif;margin:0;white-space:nowrap}#hud h1 em{color:#e8c87a;font-style:normal}
+#toggle{background:rgba(255,255,255,.08);color:#f4eefc;border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:5px 10px;font:700 11px system-ui;cursor:pointer}
+#panel{display:none}#hud.open #panel{display:block}
+#hud p{margin:8px 0 2px;line-height:1.5;color:#cfc4e8;font-weight:500}
+.hint{position:fixed;left:0;right:0;bottom:14px;z-index:30;text-align:center;color:rgba(244,238,252,.5);font:600 11px system-ui;letter-spacing:.14em;text-transform:uppercase;pointer-events:none}</style></head><body>
+<canvas id="gl"></canvas>
+<div id="hud"><div class="bar"><h1>Nebula <em>Zoom</em></h1><button id="toggle" aria-expanded="false">Guide ▾</button></div>
+<div id="panel"><p>Endless dive through her crystal mandala. Drag to steer, pinch or scroll to change speed — pinch warps the field. Double-tap reverses.</p></div></div>
+<div class="hint">Drag — steer &nbsp;·&nbsp; pinch — dive</div>
 <script src="controls.js"></script><script>
 /* Chrysalis Nebula Zoom — original shader, Jennipher Laura / MelodicBloom.
-   MATH: log-polar coordinates u = log(r), v = theta. Advancing u by one period
-   (2pi/symmetry in v, 1 in u) is a similarity transform, so the dive loops seamlessly:
-   scale invariance f(e^t r, theta) with f periodic in log r. Mandala petals are
-   cos(N theta + a sin(k log r - omega t)); nebula is fbm domain-warped in log-polar space;
-   particle streaks are radial line integrals approximated by angular hash cells stretched in u.
-   Touch steers vortex center (spring-damped); audio (__lab) only modulates glow/hue. */
+   Benchmark: Particle Universe infinite-zoom (dark core, purple-blue-pink-gold,
+   radial streaks, seamless meditative loop).
+   MATH: log-polar u=log r, v=theta. Zoom = translation in u; texture + nebula are
+   periodic in u (period 1) and integer-frequency in v, so the dive loops seamlessly.
+   Her mandala-crystal artwork is sampled in log-polar space (crisp, mipmap+aniso,
+   no domain warp on the texture itself — warp lives only in the nebula layer).
+   Palette stops per spec: ground #050310, violet #7c3aed, teal #22d3ee,
+   rose #e879c6, gold #e8c87a. ACES tonemap, sRGB out. Touch separate from audio. */
 const c=document.getElementById('gl'),gl=c.getContext('webgl2');
-let W,H;function rs(){const d=Math.min(devicePixelRatio||1,1.75);W=innerWidth;H=innerHeight;c.width=W*d;c.height=H*d;gl.viewport(0,0,c.width,c.height)}addEventListener('resize',rs);rs();
+const hud=document.getElementById('hud'),tog=document.getElementById('toggle');
+tog.onclick=()=>{const o=hud.classList.toggle('open');tog.textContent=o?'Guide ▴':'Guide ▾';tog.setAttribute('aria-expanded',o)};
+let W,H;function rs(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;c.width=W*d;c.height=H*d;gl.viewport(0,0,c.width,c.height)}addEventListener('resize',rs);rs();
 const vs=`#version 300 es
 in vec2 p;void main(){gl_Position=vec4(p,0.,1.);}`;
 const fs=`#version 300 es
-precision highp float;out vec4 o;uniform vec2 R,C;uniform float T,HUE,TWIST,GLOW,SYM,BASS,BEAT;
-vec3 pal(float t){return .5+.5*cos(6.2831*(t+vec3(0.,.33,.67)));}
+precision highp float;out vec4 o;
+uniform vec2 R,C;uniform float T,HUE,TWIST,GLOW,SYM,BASS,BEAT,FOV;
+uniform sampler2D MANDALA;uniform float HAS_TEX;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
 float fbm(vec2 p){float v=0.,a=.5;for(int i=0;i<5;i++){v+=a*noise(p);p=p*2.03+vec2(17.3,9.1);a*=.5;}return v;}
-void main(){vec2 uv=(gl_FragCoord.xy-.5*R)/min(R.x,R.y);uv-=C;
+vec3 aces(vec3 x){return clamp(x*(2.51*x+.03)/(x*(2.43*x+.59)+.14),0.,1.);}
+void main(){
+ vec2 uv=(gl_FragCoord.xy-.5*R)/min(R.x,R.y);
+ uv.y-=.06;                       /* focal core slightly above centre */
+ uv*=1.0-FOV*.22;                 /* pinch FOV warp */
+ uv-=C;
  float r=length(uv),th=atan(uv.y,uv.x);
- float u=log(max(r,1e-4));            // log radius: zoom = translation
- float dive=T*.55;
- float uu=u+dive;                      // periodic in uu with period 1
+ float u=log(max(r,1e-4));
+ float dive=T*.16;                /* slow meditative default */
+ float uu=u+dive;
  float sym=max(4.,floor(SYM+.5));
  float v=th/6.2831*sym;
- // domain-warped nebula in log-polar space (seamless: integer frequencies in v, period 1 in uu)
- vec2 lp=vec2(uu*1.6,v);
- float warp=fbm(lp*1.4+vec2(0.,floor(v)*0.));
- float neb=fbm(lp*2.2+warp*1.8+vec2(dive*.0,0.));
- float neb2=fbm(lp*4.5-warp*2.4);
- // mandala petal layers, each log-period a new lotus ring
- float pet=.5+.5*cos(th*sym+sin(uu*6.2831-T*0.)*1.7+TWIST*3.);
- float pet2=.5+.5*cos(th*sym*2.-uu*12.566);
- float ring=.5+.5*cos(uu*6.2831*2.+pet*3.2);
- float lotus=pow(pet,3.)*pow(ring,2.)+pow(pet2,6.)*ring*.7;
- // particle streaks: angular cells stretched along u, drifting inward
- float cell=floor(v*6.),frac=fract(v*6.);
- float star=step(.93,hash(vec2(cell,floor(uu*3.))))*pow(1.-abs(frac-.5)*2.,8.)*pow(fract(uu*3.+hash(vec2(cell,1.))),3.);
- float streak=pow(1.-abs(fract(v*24.)-.5)*2.,24.)*(.35+.65*neb)*smoothstep(.02,.5,r);
- vec3 col=vec3(.015,.008,.05);
- col+=pal(.72+HUE*.06+neb*.35)*pow(neb,1.6)*.85;                       // violet-blue nebula
- col+=pal(.88+HUE*.06+neb2*.3)*pow(neb2,3.)*.9;              // magenta-pink cores
- col+=pal(.08+HUE*.04)*lotus*1.5;col+=vec3(1.,.85,.55)*pow(ring,10.)*pow(pet,4.)*1.1;                              // gold lotus geometry
- col+=pal(.55+HUE*.05)*pow(ring,7.)*pet*.55;                   // teal ring filaments
- col+=vec3(1.,.95,.9)*star*1.6+pal(.6+cell*.01)*streak*.8;
- col*=GLOW*(1.+BASS*.7+BEAT*.35);
- col*=smoothstep(0.,.10,r)*.92+.08;                            // dark vortex heart
- col*=1.-.38*pow(length(uv)*.75,2.2);                          // vignette
- col=col/(1.+col*.55);                                         // soft tonemap
- float l=dot(col,vec3(.299,.587,.114));col=mix(vec3(l),col,1.28);
- o=vec4(clamp(col,0.,1.),1.);}`;
+ /* nebula: domain-warped fbm in log-polar (seamless) */
+ vec2 lp=vec2(uu*1.35+cos(th)*1.4,sin(th)*1.4+uu*.35); /* cos/sin: no angular seam */
+ float warp=fbm(lp*1.3);
+ float neb=fbm(lp*2.0+warp*1.5);
+ float neb2=fbm(lp*4.2-warp*2.0);
+ /* her artwork, log-polar: each period is one full mandala ring passing by.
+    Radial coordinate fract(uu) maps centre->rim; angle wraps the full image
+    around the vortex in sym sectors via mirrored fold for continuity. */
+ vec3 tex=vec3(0.);
+ if(HAS_TEX>.5){
+   float rad=fract(uu*.5);                  /* half-period: slower artwork pass */
+   /* true polar sample: dive into the mandala's own centre, ring after ring */
+   vec2 tco=.5+vec2(cos(th),sin(th))*rad*.485;
+   tex=texture(MANDALA,tco).rgb;
+   tex=pow(tex,vec3(1.9))*.34;                 /* deepen: dark ground preserved */
+ }
+ /* lotus petal geometry — soft, not teeth */
+ float pet=.5+.5*cos(th*sym+sin(uu*6.2831)*1.1+TWIST*2.);
+ float ring=.5+.5*cos(uu*6.2831*2.+pet*2.2);
+ float lotus=pow(pet,2.2)*pow(ring,1.6);
+ /* sparse radial star streaks */
+ float cell=floor(v*4.),frac=fract(v*4.);
+ float star=step(.965,hash(vec2(cell,floor(uu*2.))))*pow(1.-abs(frac-.5)*2.,10.)
+           *pow(fract(uu*2.+hash(vec2(cell,1.))),4.);
+ /* palette: deep violet ground, teal mid, rose cores, gold only on thin rings */
+ vec3 ground=vec3(.020,.012,.063);                    /* #050310 */
+ vec3 violet=vec3(.486,.227,.929);                    /* #7c3aed */
+ vec3 teal  =vec3(.133,.827,.933);                    /* #22d3ee */
+ vec3 rose  =vec3(.910,.475,.776);                    /* #e879c6 */
+ vec3 gold  =vec3(.910,.784,.478);                    /* #e8c87a */
+ float hueShift=(HUE-1.)*.10;
+ vec3 col=ground;
+ col+=violet*pow(neb,1.9)*.30;
+ col+=teal  *pow(neb2,2.6)*.20*(.6+.4*sin(uu*6.2831+hueShift*6.));
+ col+=rose  *pow(max(neb*neb2*1.9-.18,0.),2.)*.38;
+ col+=tex*(.34+.42*pow(ring,1.2))*(.45+.40*neb);      /* artwork visibly present */
+ col+=gold*pow(ring,14.)*pow(pet,3.)*.85;             /* thin gold ring light */
+ col+=teal*lotus*.10;
+ col+=vec3(1.,.96,.90)*star*.9;
+ col*=GLOW*(1.+BASS*.45+BEAT*.22);
+ col*=smoothstep(0.,.16,r)*.94+.06;                   /* dark vortex heart */
+ col*=1.-.62*pow(length(uv)*.72,2.0);                 /* vignette */
+ col=aces(col*.60);
+ float l=dot(col,vec3(.299,.587,.114));
+ col=mix(vec3(l),col,1.14);                           /* restraint, not neon */
+ o=vec4(pow(clamp(col,0.,1.),vec3(.4545)),1.);}`;
 function sh(t,s){const x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(x));return x}
 const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,vs));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(pr);gl.useProgram(pr);
 const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
 const loc=gl.getAttribLocation(pr,'p');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
 const U=n=>gl.getUniformLocation(pr,n);
+/* mandala texture: mipmaps + anisotropy for crisp log-polar sampling */
+let hasTex=0;const tex=gl.createTexture();
+gl.bindTexture(gl.TEXTURE_2D,tex);
+gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([10,6,24,255]));
+const img=new Image();img.onload=()=>{gl.bindTexture(gl.TEXTURE_2D,tex);
+ gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img);
+ gl.generateMipmap(gl.TEXTURE_2D);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.MIRRORED_REPEAT);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.MIRRORED_REPEAT);
+ const aniso=gl.getExtension('EXT_texture_filter_anisotropic');
+ if(aniso)gl.texParameterf(gl.TEXTURE_2D,aniso.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(8,gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+ hasTex=1;};
+img.src='assets/mandala-crystal.jpg';
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-// touch wiring (separate from AV): drag steers center, pinch/wheel dive speed, double-tap reverse
-let cx=0,cy=0,tx=0,ty=0,diveSpeed=1,dir=1;const ptrs=new Map();let pinch0=0,lastTap=0;
+let cx=0,cy=0,tx=0,ty=0,diveSpeed=1,dir=1,fov=0,fovT=0;const ptrs=new Map();let pinch0=0,lastTap=0;
 c.addEventListener('pointerdown',e=>{c.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);
  const now=performance.now();if(now-lastTap<320)dir*=-1;lastTap=now;
  if(ptrs.size===2){const p=[...ptrs.values()];pinch0=Math.hypot(p[0][0]-p[1][0],p[0][1]-p[1][1])}});
 c.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,[e.clientX,e.clientY]);
- if(ptrs.size===1){tx=(e.clientX/W-.5)*.7;ty=-((e.clientY/H)-.5)*.7}
- else if(ptrs.size===2&&pinch0){const p=[...ptrs.values()];const d=Math.hypot(p[0][0]-p[1][0],p[0][1]-p[1][1]);diveSpeed=Math.max(.1,Math.min(3.5,diveSpeed*d/pinch0));pinch0=d}});
-const drop=e=>ptrs.delete(e.pointerId);c.addEventListener('pointerup',drop);c.addEventListener('pointercancel',drop);
-addEventListener('wheel',e=>{diveSpeed=Math.max(.1,Math.min(3.5,diveSpeed*(e.deltaY<0?1.12:.89)))},{passive:true});
+ if(ptrs.size===1){tx=(e.clientX/W-.5)*.55;ty=-((e.clientY/H)-.5)*.55}
+ else if(ptrs.size===2&&pinch0){const p=[...ptrs.values()];const d=Math.hypot(p[0][0]-p[1][0],p[0][1]-p[1][1]);
+  diveSpeed=Math.max(.12,Math.min(3,diveSpeed*d/pinch0));
+  fovT=Math.max(-1,Math.min(1,(d-pinch0)/90));pinch0=d}});
+const drop=e=>{ptrs.delete(e.pointerId);if(ptrs.size<2)fovT=0};
+c.addEventListener('pointerup',drop);c.addEventListener('pointercancel',drop);
+addEventListener('wheel',e=>{diveSpeed=Math.max(.12,Math.min(3,diveSpeed*(e.deltaY<0?1.10:.91)));fovT=e.deltaY<0?.5:-.5},{passive:true});
 let T=0,last=performance.now();
 function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000);last=now;
- const lab=window.__lab||{};T+=dt*(reduced?.25:1)*dir*diveSpeed*(lab.effSpeed||1);
- cx+=(tx-cx)*Math.min(1,dt*4);cy+=(ty-cy)*Math.min(1,dt*4); // spring-damped steer
+ const lab=window.__lab||{};T+=dt*(reduced?.22:1)*dir*diveSpeed*(lab.effSpeed?lab.effSpeed*.8:.8);
+ cx+=(tx-cx)*Math.min(1,dt*3.2);cy+=(ty-cy)*Math.min(1,dt*3.2);
+ fov+=(fovT-fov)*Math.min(1,dt*5);fovT*=Math.exp(-dt*2.6);
+ gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);gl.uniform1i(U('MANDALA'),0);
+ gl.uniform1f(U('HAS_TEX'),hasTex);
  gl.uniform2f(U('R'),c.width,c.height);gl.uniform2f(U('C'),cx,cy);
  gl.uniform1f(U('T'),T);gl.uniform1f(U('HUE'),lab.effHue||1);gl.uniform1f(U('TWIST'),lab.effTwist||0);
- gl.uniform1f(U('GLOW'),lab.effGlow||1);gl.uniform1f(U('SYM'),lab.symmetry||12);
- gl.uniform1f(U('BASS'),lab.bass||0);gl.uniform1f(U('BEAT'),lab.beat||0);
+ gl.uniform1f(U('GLOW'),lab.effGlow||.95);gl.uniform1f(U('SYM'),lab.symmetry||12);
+ gl.uniform1f(U('BASS'),lab.bass||0);gl.uniform1f(U('BEAT'),lab.beat||0);gl.uniform1f(U('FOV'),fov);
  gl.drawArrays(gl.TRIANGLES,0,3)}
 requestAnimationFrame(frame);
 </script></body></html>

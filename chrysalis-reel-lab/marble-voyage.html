@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><circle cx=%2250%22 cy=%2250%22 r=%2242%22 fill=%22%237c3aed%22/></svg>"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Chrysalis Marble Voyage 3D — Jennipher Laura</title>
 <style>body{margin:0;background:#05030d;color:#f4eefc;font-family:Georgia,serif;overflow:hidden}#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
 h1{position:fixed;top:14px;left:18px;margin:0;font-weight:400;font-size:clamp(26px,6vw,44px);text-shadow:0 2px 18px #000;z-index:3;pointer-events:none}
@@ -15,9 +15,9 @@ h1{position:fixed;top:14px;left:18px;margin:0;font-weight:400;font-size:clamp(26
 #load{position:fixed;inset:0;z-index:20;background:#05030d;display:grid;place-items:center;text-align:center}
 #load .ring{width:92px;height:92px;border-radius:50%;border:3px solid #ffffff22;border-top-color:#e879c6;animation:sp 1s linear infinite;margin:0 auto 16px}
 @keyframes sp{to{transform:rotate(360deg)}}#cursor{position:fixed;width:26px;height:26px;border:2px solid #e879c6;border-radius:50%;pointer-events:none;z-index:9;transform:translate(-50%,-50%);mix-blend-mode:screen}
-@media(max-width:640px){#hud{top:auto;bottom:176px}#bar{top:auto;bottom:164px}h1{font-size:25px}#msg{bottom:196px;font-size:13px}}</style>
+@media(max-width:640px){h1{font-size:24px;top:12px}#hud{top:50px;left:14px;transform:none}#hud span{padding:5px 9px;font-size:12px}#bar{top:86px;left:14px;transform:none;width:52vw}#msg{bottom:138px;font-size:12px}#tools{bottom:100px;left:12px;flex-wrap:nowrap;max-width:96vw}#tools button{padding:6px 9px;font-size:11px}#pad button{width:54px;height:54px}#jump{width:68px;height:68px}}</style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/","rapier":"https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/+esm"}}</script>
-<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script><script src="https://cdn.jsdelivr.net/npm/tone@15.1.22/build/Tone.js"></script></head><body>
+<script src="./vendor/gsap.min.js"></script><script src="https://cdn.jsdelivr.net/npm/tone@15.1.22/build/Tone.js"></script></head><body>
 <canvas id="gl" aria-label="Playable 3D marble game: steer with arrows, WASD, tilt or on-screen pads"></canvas>
 <h1>Marble Voyage</h1>
 <div id="hud"><span id="score">◆ 0</span><span id="lives">♥♥♥</span><span id="time">0:00</span><span id="combo"></span></div>
@@ -31,23 +31,24 @@ h1{position:fixed;top:14px;left:18px;margin:0;font-weight:400;font-size:clamp(26
 <script type="module">
 import * as THREE from 'three';
 import RAPIER from 'rapier';
-import {makeStage,mandalaTexture,Spring,tone,sweep,burst,ensureAudio,lab,PALETTE,reducedMotion} from './three-lab.js';
+import {makeStage,mandalaTexture,mandalaDiscTexture,mandalaArtTexture,Spring,tone,sweep,burst,ensureAudio,lab,PALETTE,reducedMotion} from './three-lab.js';
 // Marble Voyage 3D — Rapier rigid-body physics (gravity, restitution, friction,
 // CCD), spring camera, GSAP UI motion, Tone sound-mapped events, bloom post.
 // Touch/keys/tilt are scene-local; __lab audio only modulates glow/bloom.
 const $=id=>document.getElementById(id);
 await RAPIER.init();$('loadmsg').textContent='Building course…';
-const {scene,camera,composer,bloomPass,grade,adapt,renderer}=makeStage($('gl'),{bloom:.42});
-scene.background=new THREE.Color(0x07030f);
-scene.add(new THREE.HemisphereLight(0xbfd8ff,0x2a1040,.85));
-const sun=new THREE.DirectionalLight(0xfff1d6,2.4);sun.position.set(6,14,4);sun.castShadow=true;
+const {scene,camera,composer,bloomPass,grade,adapt,renderer}=makeStage($('gl'),{bloom:.3,env:.45});
+camera.fov=57;camera.updateProjectionMatrix();
+scene.background=new THREE.Color(0x050310);scene.fog=new THREE.FogExp2(0x050310,.011);
+scene.add(new THREE.HemisphereLight(0xbfc8ff,0x1c0b38,.5));
+const sun=new THREE.DirectionalLight(0xfff1d6,2.1);sun.position.set(6,14,4);sun.castShadow=true;
 sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-16;sun.shadow.camera.right=16;sun.shadow.camera.top=16;sun.shadow.camera.bottom=-16;scene.add(sun);scene.add(sun.target);
-const glowLight=new THREE.PointLight(0xe879c6,13,18);scene.add(glowLight);
-const back=new THREE.Mesh(new THREE.PlaneGeometry(90,90),new THREE.MeshBasicMaterial({map:mandalaTexture(12,1024,265),transparent:true,opacity:.5}));
-back.position.set(0,4,-95);scene.add(back);
-{const n=900,p=new Float32Array(n*3);for(let i=0;i<n;i++){p[i*3]=(Math.random()-.5)*90;p[i*3+1]=Math.random()*36-8;p[i*3+2]=-Math.random()*110+8;}
+const glowLight=new THREE.PointLight(0x9d6bff,9,16);scene.add(glowLight);
+const back=new THREE.Mesh(new THREE.PlaneGeometry(90,90),new THREE.MeshBasicMaterial({map:mandalaArtTexture('assets/mandala-hero.jpg',renderer),transparent:true,opacity:.3,depthWrite:false}));
+back.position.set(0,3,-80);scene.add(back);
+{const n=520,p=new Float32Array(n*3);for(let i=0;i<n;i++){p[i*3]=(Math.random()-.5)*90;p[i*3+1]=Math.random()*36-8;p[i*3+2]=-Math.random()*110+8;}
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(p,3));
- scene.add(new THREE.Points(g,new THREE.PointsMaterial({color:0xcdbcf5,size:.09,transparent:true,opacity:.8})));}
+ scene.add(new THREE.Points(g,new THREE.PointsMaterial({color:0xcdbcf5,size:.07,transparent:true,opacity:.55})));}
 const world=new RAPIER.World({x:0,y:-14,z:0});world.timestep=1/120;
 const clickables=[],gems=[],bumpers=[],spinners=[],bursts=[];
 const START=new THREE.Vector3(0,2.2,4);let checkpoint=START.clone();
@@ -56,42 +57,42 @@ function physBox(mesh,hx,hy,hz,{rest=.35,fric=.7}={}){
   .setTranslation(mesh.position.x,mesh.position.y,mesh.position.z)
   .setRotation({x:mesh.quaternion.x,y:mesh.quaternion.y,z:mesh.quaternion.z,w:mesh.quaternion.w}));
  world.createCollider(RAPIER.ColliderDesc.cuboid(hx,hy,hz).setRestitution(rest).setFriction(fric),body);}
-const trackMat=new THREE.MeshPhysicalMaterial({color:0x241448,roughness:.32,metalness:.1,clearcoat:.8,iridescence:.55,iridescenceIOR:1.3});
-const edgeMat=new THREE.MeshStandardMaterial({color:0x22d3ee,emissive:0x0e7490,emissiveIntensity:1.6,roughness:.3});
+const trackMat=new THREE.MeshPhysicalMaterial({map:mandalaArtTexture('assets/mandala-lotus.jpg',renderer,[1.5,3]),color:0x2a1f4a,roughness:.34,metalness:.1,clearcoat:.45,clearcoatRoughness:.3,iridescence:.3,iridescenceIOR:1.3,envMapIntensity:.2});
+const edgeMats=[new THREE.MeshStandardMaterial({color:0xe8c87a,emissive:0x9a7420,emissiveIntensity:.85,roughness:.3,metalness:.6}),new THREE.MeshStandardMaterial({color:0x22d3ee,emissive:0x0e7490,emissiveIntensity:1.1,roughness:.3})];
 function platform(x,y,z,w,d,tilt=0,color){const m=new THREE.Mesh(new THREE.BoxGeometry(w,.5,d),
- color?new THREE.MeshPhysicalMaterial({color,roughness:.3,clearcoat:.7,iridescence:.4}):trackMat);
+ color?new THREE.MeshPhysicalMaterial({color,roughness:.26,metalness:.1,clearcoat:.85,iridescence:.3,envMapIntensity:.7}):trackMat);
  m.position.set(x,y,z);m.rotation.x=tilt;m.receiveShadow=true;m.castShadow=true;scene.add(m);physBox(m,w/2,.25,d/2);
- for(const s of[-1,1]){const e=new THREE.Mesh(new THREE.BoxGeometry(.14,.34,d),edgeMat);
+ for(const s of[-1,1]){const e=new THREE.Mesh(new THREE.BoxGeometry(.11,.3,d),edgeMats[s<0?0:1]);
   e.position.set(x+s*(w/2-.07),y+.32,z);e.rotation.x=tilt;scene.add(e);physBox(e,.07,.17,d/2,{rest:.5});}
  return m;}
-function gem(x,y,z,i){const m=new THREE.Mesh(new THREE.OctahedronGeometry(.34),
- new THREE.MeshPhysicalMaterial({color:PALETTE[i%8],emissive:PALETTE[i%8],emissiveIntensity:.85,roughness:.12,metalness:.1,clearcoat:1,iridescence:.8}));
+function gem(x,y,z,i){const m=new THREE.Mesh(new THREE.OctahedronGeometry(.3),
+ new THREE.MeshPhysicalMaterial({color:PALETTE[i%8],emissive:PALETTE[i%8],emissiveIntensity:.35,roughness:.15,metalness:.3,clearcoat:1,iridescence:.6,envMapIntensity:.7}));
  m.position.set(x,y,z);m.castShadow=true;m.userData={kind:'gem',i};scene.add(m);clickables.push(m);
  gems.push({m,taken:false,i,baseY:y});return m;}
 function bumper(x,y,z,i){const m=new THREE.Mesh(new THREE.CylinderGeometry(.62,.72,.9,28),
- new THREE.MeshPhysicalMaterial({color:0xf43f5e,emissive:0x9f1239,emissiveIntensity:.7,roughness:.25,clearcoat:1}));
+ new THREE.MeshPhysicalMaterial({color:0xe11d48,emissive:0x6d0a26,emissiveIntensity:.45,roughness:.2,clearcoat:1,envMapIntensity:.8}));
  m.position.set(x,y,z);m.castShadow=true;m.userData={kind:'bumper',i};scene.add(m);clickables.push(m);
- const cap=new THREE.Mesh(new THREE.SphereGeometry(.62,24,12,0,Math.PI*2,0,Math.PI/2),
-  new THREE.MeshPhysicalMaterial({color:0xfda4af,roughness:.15,clearcoat:1,iridescence:.7}));
+ const cap=new THREE.Mesh(new THREE.SphereGeometry(.5,24,12,0,Math.PI*2,0,Math.PI/2),
+  new THREE.MeshPhysicalMaterial({color:0xfda4af,roughness:.18,clearcoat:1,iridescence:.5,envMapIntensity:.9}));
  cap.position.set(x,y+.45,z);scene.add(cap);
  const body=world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(x,y,z));
  world.createCollider(RAPIER.ColliderDesc.cylinder(.45,.66).setRestitution(1.55).setFriction(.05),body);
  bumpers.push({m,cap,i,squash:0});}
 function portal(x,y,z,color){const m=new THREE.Mesh(new THREE.TorusGeometry(1.5,.13,18,64),
- new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:2.2,roughness:.2}));
+ new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:1.5,roughness:.2}));
  m.position.set(x,y,z);m.userData={kind:'portal',i:7};scene.add(m);clickables.push(m);return m;}
 let gi=0;const gemRow=(x,y,z,n,dx=0,dz=-1.6)=>{for(let i=0;i<n;i++)gem(x+dx*i,y,z+dz*i,gi++);};
 platform(0,0,2,7,14);gemRow(0,1.1,0,4);
 platform(0,-1.2,-11,6,9,.1);bumper(-1.6,-.3,-11,0);bumper(1.6,-.3,-13,1);gemRow(0,0,-10,3);
-platform(-2.4,-2.6,-21,4.4,8,-.06,0x123a4a);platform(2.4,-3.4,-29,4.4,8,.08,0x3a1245);gemRow(-2.4,-1.4,-19,3);gemRow(2.4,-2.2,-27,3);
+platform(-2.4,-2.6,-21,4.4,8,-.06,0x0e2a3d);platform(2.4,-3.4,-29,4.4,8,.08,0x2c1145);gemRow(-2.4,-1.4,-19,3);gemRow(2.4,-2.2,-27,3);
 platform(0,-4.6,-39,6.4,11);
 {const tube=new THREE.Mesh(new THREE.CylinderGeometry(2.5,2.5,10,36,1,true),
- new THREE.MeshPhysicalMaterial({color:0x9be7ff,transmission:renderer.software?0:.92,thickness:.4,roughness:.06,ior:1.45,dispersion:5,transparent:true,opacity:.55,side:THREE.DoubleSide}));
+ new THREE.MeshPhysicalMaterial({color:0xdff4ff,transmission:.94,thickness:.35,roughness:.05,ior:1.45,dispersion:3,transparent:true,opacity:.4,side:THREE.DoubleSide,envMapIntensity:1}));
  tube.rotation.x=Math.PI/2;tube.position.set(0,-2.2,-39);scene.add(tube);gemRow(0,-3.4,-35.5,5);}
 platform(0,-6,-50,7,9,.12);bumper(0,-5,-50,2);bumper(-2.2,-5.2,-53,3);bumper(2.2,-5.2,-53,4);gemRow(0,-4.6,-48,3);
-platform(0,-7.6,-60,5.4,8,-.1,0x123a2a);
+platform(0,-7.6,-60,5.4,8,-.1,0x0f2e26);
 const spinner=new THREE.Mesh(new THREE.BoxGeometry(4.6,.34,.5),
- new THREE.MeshStandardMaterial({color:0xfacc15,emissive:0xa16207,emissiveIntensity:1.1}));
+ new THREE.MeshStandardMaterial({color:0xe8c87a,emissive:0x8a6414,emissiveIntensity:.75,metalness:.55,roughness:.3}));
 spinner.position.set(0,-6.6,-60);spinner.castShadow=true;scene.add(spinner);spinners.push(spinner);
 gemRow(0,-6.4,-58,3);
 platform(0,-9.2,-70,7,10);const pIn=portal(0,-7.4,-71,0x22d3ee),pOut=portal(0,-10.6,-84,0xe879c6);gemRow(-1.8,-8,-68,2,3.6,0);
@@ -100,15 +101,22 @@ const goal=portal(0,-10.6,-90,0xfacc15);goal.scale.setScalar(1.35);gemRow(0,-11.
 const spikes=[];
 for(const [x,y,z] of [[-2,-8.9,-70],[2,-8.9,-70],[-2.6,-12.1,-86],[2.6,-12.1,-86]]){
  const s=new THREE.Mesh(new THREE.ConeGeometry(.42,1.1,10),
-  new THREE.MeshStandardMaterial({color:0xe2e8f0,metalness:.85,roughness:.25}));
+  new THREE.MeshStandardMaterial({color:0x9aa7bd,metalness:.9,roughness:.32}));
  s.position.set(x,y+.55,z);s.castShadow=true;scene.add(s);spikes.push(s);}
-const marble=new THREE.Mesh(new THREE.SphereGeometry(.46,48,32),
- new THREE.MeshPhysicalMaterial({map:mandalaTexture(12,512,300),roughness:.08,metalness:.05,clearcoat:1,
-  iridescence:.9,iridescenceIOR:1.35,emissive:0x3b0764,emissiveIntensity:.35}));
-marble.castShadow=true;scene.add(marble);
-const trail=new THREE.Mesh(new THREE.SphereGeometry(.5,24,16),
- new THREE.MeshBasicMaterial({color:0xe879c6,transparent:true,opacity:.16,blending:THREE.AdditiveBlending,depthWrite:false}));
-scene.add(trail);
+const marble=new THREE.Group();scene.add(marble);
+const marbleShell=new THREE.Mesh(new THREE.SphereGeometry(.46,48,32),
+ new THREE.MeshPhysicalMaterial({color:0xffffff,transmission:.94,thickness:.85,roughness:.05,metalness:0,
+  ior:1.52,dispersion:3.5,clearcoat:1,clearcoatRoughness:.05,iridescence:.6,iridescenceIOR:1.32,
+  specularIntensity:1,envMapIntensity:1.2,attenuationColor:new THREE.Color(0x8b5cf6),attenuationDistance:3.6}));
+marbleShell.castShadow=true;marble.add(marbleShell);
+const marbleCore=new THREE.Mesh(new THREE.CircleGeometry(.37,48),
+ new THREE.MeshBasicMaterial({map:mandalaDiscTexture('assets/mandala-hero.jpg',renderer),alphaTest:.45,side:THREE.DoubleSide}));
+scene.add(marbleCore); // billboarded medallion inside the glass, not rolling with shell
+// trail ribbon: fading history points (combo delight, cheap)
+const TRAIL=42,trailPos=new Float32Array(TRAIL*3),trailHist=[];
+const trailGeo=new THREE.BufferGeometry();trailGeo.setAttribute('position',new THREE.BufferAttribute(trailPos,3));
+const trail=new THREE.Points(trailGeo,new THREE.PointsMaterial({color:0xb794ff,size:.16,transparent:true,opacity:.5,blending:THREE.AdditiveBlending,depthWrite:false}));
+trail.frustumCulled=false;scene.add(trail);
 const ballBody=world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(START.x,START.y,START.z)
  .setLinearDamping(.12).setAngularDamping(.25).setCcdEnabled(true));
 world.createCollider(RAPIER.ColliderDesc.ball(.46).setRestitution(.42).setFriction(.85).setDensity(1.4),ballBody);
@@ -146,16 +154,16 @@ function hurt(why){if(hurtCd>0)return;hurtCd=1.2;lives--;combo=0;
  if(sound)tone(-4,.9,'4n');bursts.push(burst(scene,marble.position,0xf43f5e,50,4));
  if(lives<=0){say('Out of lives — restarting');lap=1;setTimeout(restart,900);}else{say(why+' — '+lives+' left');respawn();}}
 const camSpring=new Spring(26,9.5),lookSpring=new Spring(40,12);
-camera.position.set(0,6,13);camSpring.x.copy(camera.position);lookSpring.x.set(0,1,-4);
+camera.position.set(0,6.2,12.5);camSpring.x.copy(camera.position);lookSpring.x.set(0,1,-4);
 $('load').style.display='none';say('Arrows / WASD / tilt — Space jumps');
-if(window.gsap&&!reducedMotion)gsap.from('h1',{y:-30,opacity:0,duration:.9,ease:'power3.out'});
+if(window.gsap&&!reducedMotion){gsap.ticker.lagSmoothing(0);gsap.from('h1',{y:-30,opacity:0,duration:.9,ease:'power3.out'});}
 window.__state={get score(){return score},get lives(){return lives},get pos(){return marble.position.toArray()},
  get gems(){return gems.filter(g=>g.taken).length+'/'+gems.length},three:THREE.REVISION,physics:'rapier'};
-const clock=new THREE.Clock();let acc=0;
+const clock={last:performance.now(),elapsedTime:0,getDelta(){const n=performance.now(),d=(n-this.last)/1000;this.last=n;this.elapsedTime+=d;return d;}};let acc=0;
 function frame(){requestAnimationFrame(frame);const dt=Math.min(clock.getDelta(),.05),t=clock.elapsedTime,L=lab();
  adapt(dt);grade.uniforms.uTime.value=t;grade.uniforms.uBeat.value=L.beat||0;
- grade.uniforms.uGlow.value=.92+(L.effGlow-1)*.25;grade.uniforms.uHue.value=(L.effHue-1)*.35+t*.01;
- grade.uniforms.uTouchAmt.value*=.94;bloomPass.strength=.42+(L.bass||0)*.9+(L.beat||0)*.35;
+ grade.uniforms.uGlow.value=.97+(L.effGlow-1)*.22;grade.uniforms.uHue.value=(L.effHue-1)*.3+t*.003;
+ grade.uniforms.uTouchAmt.value*=.94;bloomPass.strength=.3+(L.bass||0)*.6+(L.beat||0)*.22;
  if(!paused){elapsed+=dt;acc+=dt;
   const left=keys.ArrowLeft||keys.KeyA||keys.left,right=keys.ArrowRight||keys.KeyD||keys.right;
   const fwd=keys.ArrowUp||keys.KeyW,backK=keys.ArrowDown||keys.KeyS||keys.down;
@@ -171,16 +179,19 @@ function frame(){requestAnimationFrame(frame);const dt=Math.min(clock.getDelta()
   while(acc>=1/120){world.step();acc-=1/120;}
   p=ballBody.translation();const q=ballBody.rotation();
   marble.position.set(p.x,p.y,p.z);marble.quaternion.set(q.x,q.y,q.z,q.w);
-  trail.position.lerp(marble.position,.35);trail.scale.setScalar(1+sp*.03);
+  marbleCore.position.copy(marble.position);marbleCore.lookAt(camera.position);marbleCore.rotateZ(t*.4);
+  trailHist.unshift(marble.position.clone());if(trailHist.length>TRAIL)trailHist.pop();
+  for(let i=0;i<TRAIL;i++){const q=trailHist[Math.min(i,trailHist.length-1)]||marble.position;trailPos.set([q.x,q.y,q.z],i*3);}trailGeo.attributes.position.needsUpdate=true;
+  trail.material.opacity=.28+Math.min(.4,combo*.07);trail.material.size=.13+Math.min(.14,combo*.02);
   glowLight.position.copy(marble.position).add(new THREE.Vector3(0,1.6,1.5));
-  glowLight.intensity=11+(L.bass||0)*46;
+  glowLight.intensity=8+(L.bass||0)*30;
   if(p.z<-34&&checkpoint.z>-34){checkpoint.set(0,-3,-36);say('Checkpoint — glass tunnel');if(sound)tone(5,.7);}
   if(p.z<-56&&checkpoint.z>-56){checkpoint.set(0,-6.2,-58);say('Checkpoint — spinner');if(sound)tone(7,.7);}
   if(p.z<-80&&checkpoint.z>-80){checkpoint.set(0,-11,-83);say('Checkpoint — final run');if(sound)tone(9,.7);}
   comboT-=dt;if(comboT<0)combo=0;
   for(const g of gems){if(g.taken)continue;g.m.rotation.y+=dt*2.4;g.m.position.y=g.baseY+Math.sin(t*2.6+g.i)*.14;
    if(marble.position.distanceTo(g.m.position)<1.05){g.taken=true;g.m.visible=false;combo++;comboT=2.4;
-    score+=100+combo*25;if(sound)tone(g.i+combo,.75);
+    score+=100+combo*25;if(sound)tone(4+combo*2,.8);marbleCore.material.color.setScalar(1.18+Math.min(.8,combo*.14));
     bursts.push(burst(scene,g.m.position,PALETTE[g.i%8],34,3));
     $('combo').textContent=combo>1?'×'+combo+' combo':'';}}
   for(const b of bumpers){b.squash=Math.max(0,b.squash-dt*3);
@@ -206,9 +217,9 @@ function frame(){requestAnimationFrame(frame);const dt=Math.min(clock.getDelta()
   $('score').textContent='◆ '+score;$('lives').textContent='♥'.repeat(Math.max(0,lives))||'—';
   $('time').textContent=Math.floor(elapsed/60)+':'+String(Math.floor(elapsed%60)).padStart(2,'0');
   $('prog').style.width=THREE.MathUtils.clamp((4-p.z)/94*100,0,100)+'%';
-  const camT=new THREE.Vector3(p.x*.72,p.y+5.4,p.z+10.5);
+  const camT=new THREE.Vector3(p.x*.78,p.y+4.2,p.z+8.5);
   camera.position.copy(camSpring.step(camT,dt));
-  camera.lookAt(lookSpring.step(new THREE.Vector3(p.x,p.y+.4,p.z-4.5),dt));
+  camera.lookAt(lookSpring.step(new THREE.Vector3(p.x*.92,p.y+.25,p.z-5.2),dt));
   sun.position.set(p.x+6,p.y+14,p.z+4);sun.target.position.copy(marble.position);
  }
  for(let i=bursts.length-1;i>=0;i--)if(!bursts[i].update(dt))bursts.splice(i,1);
