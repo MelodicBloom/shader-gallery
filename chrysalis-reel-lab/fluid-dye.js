@@ -40,6 +40,37 @@
     '  else o = vec4(src.xy * decay, 0.0, 1.0);\n' +
     '}';
 
+  var ADVECT_REV = FS_HEAD +
+    'uniform sampler2D uVel, uSrc; uniform vec2 uTexel;\n' +
+    'uniform float uDt;\n' +
+    'void main(){\n' +
+    '  vec2 vel = texture(uVel, vUv).xy;\n' +
+    '  vec2 coord = vUv + uDt * vel * uTexel * 48.0;\n' +
+    '  o = texture(uSrc, coord);\n' +
+    '}';
+
+  var MACCORMACK = FS_HEAD +
+    'uniform sampler2D uOrig, uFwd, uRev, uVel; uniform vec2 uTexel;\n' +
+    'uniform float uDt, uDissipation;\n' +
+    'void main(){\n' +
+    '  vec2 vel = texture(uVel, vUv).xy;\n' +
+    '  vec2 coord = vUv - uDt * vel * uTexel * 48.0;\n' +
+    '  vec4 orig = texture(uOrig, vUv);\n' +
+    '  vec4 fwd = texture(uFwd, vUv);\n' +
+    '  vec4 rev = texture(uRev, vUv);\n' +
+    '  vec4 corr = fwd + 0.5 * (orig - rev);\n' +
+    '  vec4 n0 = texture(uOrig, coord);\n' +
+    '  vec4 n1 = texture(uOrig, coord + vec2(uTexel.x, 0.0));\n' +
+    '  vec4 n2 = texture(uOrig, coord - vec2(uTexel.x, 0.0));\n' +
+    '  vec4 n3 = texture(uOrig, coord + vec2(0.0, uTexel.y));\n' +
+    '  vec4 n4 = texture(uOrig, coord - vec2(0.0, uTexel.y));\n' +
+    '  vec4 mn = min(n0, min(n1, min(n2, min(n3, n4))));\n' +
+    '  vec4 mx = max(n0, max(n1, max(n2, max(n3, n4))));\n' +
+    '  corr = clamp(corr, mn, mx);\n' +
+    '  float decay = 1.0 / (1.0 + uDissipation * uDt);\n' +
+    '  o = corr * decay;\n' +
+    '}';
+
   var CURL = FS_HEAD +
     'uniform sampler2D uVel; uniform vec2 uTexel;\n' +
     'void main(){\n' +
@@ -111,23 +142,40 @@
   var DISPLAY = FS_HEAD +
     'uniform sampler2D uDye, uMandala;\n' +
     'uniform vec3 uBack;\n' +
-    'uniform float uHasMandala, uMandalaAmt, uLight, uDyeGain;\n' +
+    'uniform float uHasMandala, uMandalaAmt, uLight, uDyeGain, uSharp;\n' +
+    'uniform vec2 uTexel;\n' +
+    'vec3 rolloff(vec3 c){\n' +
+    '  float peak = max(c.r, max(c.g, c.b));\n' +
+    '  float mapped = peak / (1.0 + peak * 1.15);\n' +
+    '  c *= mapped / max(peak, 1e-4);\n' +
+    '  return min(c, vec3(0.74));\n' +
+    '}\n' +
     'void main(){\n' +
     '  vec4 dye = texture(uDye, vUv);\n' +
+    '  if (uSharp > 0.5) {\n' +
+    '    vec4 blur = (\n' +
+    '      texture(uDye, vUv + vec2(uTexel.x, 0.0)) +\n' +
+    '      texture(uDye, vUv - vec2(uTexel.x, 0.0)) +\n' +
+    '      texture(uDye, vUv + vec2(0.0, uTexel.y)) +\n' +
+    '      texture(uDye, vUv - vec2(0.0, uTexel.y))) * 0.25;\n' +
+    '    dye = clamp(dye + (dye - blur) * 1.25, 0.0, 1.4);\n' +
+    '  }\n' +
     '  float dens = clamp(dye.a, 0.0, 1.0);\n' +
+    '  if (uSharp > 0.5) dens = smoothstep(0.025, 0.16, dens) * pow(max(dens, 0.0), 0.62);\n' +
     '  vec3 pigment = dye.rgb * uDyeGain;\n' +
-    '  if (dens > 0.04) pigment = min((dye.rgb / dens) * uDyeGain, vec3(0.88));\n' +
+    '  if (dens > 0.04) pigment = (dye.rgb / max(dye.a, 0.08)) * uDyeGain;\n' +
+    '  pigment = rolloff(pigment);\n' +
     '  vec3 ground = uBack;\n' +
     '  if (uHasMandala > 0.5) {\n' +
     '    vec3 art = texture(uMandala, vUv).rgb;\n' +
-    '    float thin = pow(1.0 - dens, 1.35);\n' +
+    '    float thin = pow(1.0 - dens, 1.55);\n' +
     '    ground = mix(ground, art * (uLight > 0.5 ? 0.92 : 0.55), thin * uMandalaAmt);\n' +
     '  }\n' +
     '  vec3 col = mix(ground, pigment, dens);\n' +
     '  float lum = dot(col, vec3(0.299, 0.587, 0.114));\n' +
-    '  col = mix(vec3(lum), col, 0.92);\n' +
+    '  col = mix(vec3(lum), col, uSharp > 0.5 ? 1.08 : 0.92);\n' +
     '  col *= 0.86;\n' +
-    '  col = min(col, vec3(0.88));\n' +
+    '  col = rolloff(col);\n' +
     '  o = vec4(col, 1.0);\n' +
     '}';
 
@@ -212,6 +260,9 @@
     this.frames = 0;
     this.pressureIters = o.pressureIters != null ? +o.pressureIters : 18;
     this.simScale = o.simScale != null ? +o.simScale : 0.42;
+    this.dyeScale = o.dyeScale != null ? +o.dyeScale : this.simScale;
+    this.sharp = !!o.sharp;
+    this.maccormack = o.maccormack != null ? !!o.maccormack : this.sharp;
     this.autoPointer = o.autoPointer !== false;
     this.display = o.display !== false;
     this.autoStart = o.autoStart !== false;
@@ -267,6 +318,8 @@
     this.prog = {
       splat: program(gl, SPLAT),
       advect: program(gl, ADVECT),
+      advectRev: program(gl, ADVECT_REV),
+      maccormack: program(gl, MACCORMACK),
       curl: program(gl, CURL),
       vort: program(gl, VORT),
       div: program(gl, DIV),
@@ -278,6 +331,10 @@
     this.fbo = gl.createFramebuffer();
     this.velocity = null;
     this.dye = null;
+    this.dyeTmp = null;
+    this.dyeTmp2 = null;
+    this.dyeW = 0;
+    this.dyeH = 0;
     this.pressure = null;
     this.divergence = null;
     this.curlFbo = null;
@@ -362,9 +419,9 @@
       if (d.write && d.write.tex) gl.deleteTexture(d.write.tex);
       if (d.tex) gl.deleteTexture(d.tex);
     };
-    kill(this.velocity); kill(this.dye); kill(this.pressure);
+    kill(this.velocity); kill(this.dye); kill(this.dyeTmp); kill(this.dyeTmp2); kill(this.pressure);
     kill(this.divergence); kill(this.curlFbo);
-    this.velocity = this.dye = this.pressure = this.divergence = this.curlFbo = null;
+    this.velocity = this.dye = this.dyeTmp = this.dyeTmp2 = this.pressure = this.divergence = this.curlFbo = null;
   };
 
   FluidDye.prototype._chooseDpr = function () {
@@ -395,17 +452,25 @@
     if (!this.gl || this.lost) return;
     var simW = Math.max(64, Math.round(w * this.simScale));
     var simH = Math.max(64, Math.round(h * this.simScale));
-    if (simW === this.simW && simH === this.simH && this.dye) return;
+    var dyeW = Math.max(64, Math.round(w * this.dyeScale));
+    var dyeH = Math.max(64, Math.round(h * this.dyeScale));
+    if (simW === this.simW && simH === this.simH && dyeW === this.dyeW && dyeH === this.dyeH && this.dye) return;
     this._destroySim();
     this.simW = simW;
     this.simH = simH;
+    this.dyeW = dyeW;
+    this.dyeH = dyeH;
     this.velocity = this._makeDouble(simW, simH, 2);
-    this.dye = this._makeDouble(simW, simH, 4);
+    this.dye = this._makeDouble(dyeW, dyeH, 4);
+    this.dyeTmp = this._makeFbo(dyeW, dyeH, 4);
+    this.dyeTmp2 = this._makeFbo(dyeW, dyeH, 4);
     this.pressure = this._makeDouble(simW, simH, 1);
     this.divergence = this._makeFbo(simW, simH, 1);
     this.curlFbo = this._makeFbo(simW, simH, 1);
     this.velocity.clear();
     this.dye.clear();
+    this._blitClear(this.dyeTmp);
+    this._blitClear(this.dyeTmp2);
     this.pressure.clear();
     this._blitClear(this.divergence);
     this._blitClear(this.curlFbo);
@@ -432,7 +497,7 @@
 
   FluidDye.prototype.splat = function (x, y, dx, dy, color) {
     if (!this.ok || this.lost || !this.velocity) return;
-    var aspect = this.simW / Math.max(1, this.simH);
+    var aspect = this.dyeW / Math.max(1, this.dyeH);
     var radius = 0.00022 * this.splatRadius * this.splatRadius;
     radius = Math.max(0.00045, radius);
     var force = this.splatForce;
@@ -544,13 +609,50 @@
     this._draw();
     this.velocity.swap();
 
-    gl.uniform1f(p.u.uDissipation, this.dissipation);
-    gl.uniform1f(p.u.uIsDye, 1);
-    this._bindTex(0, this.velocity.read.tex, p.u.uVel);
-    this._bindTex(1, this.dye.read.tex, p.u.uSrc);
-    this.dye.write.attach(this);
-    this._draw();
-    this.dye.swap();
+    if (this.maccormack && this.dyeTmp && this.dyeTmp2) {
+      var dyeTexel = this.dye.texel;
+      p = this.prog.advect;
+      this._bindQuad(p);
+      gl.uniform2f(p.u.uTexel, dyeTexel[0], dyeTexel[1]);
+      gl.uniform1f(p.u.uDt, dt);
+      gl.uniform1f(p.u.uDissipation, 0);
+      gl.uniform1f(p.u.uIsDye, 1);
+      this._bindTex(0, this.velocity.read.tex, p.u.uVel);
+      this._bindTex(1, this.dye.read.tex, p.u.uSrc);
+      this.dyeTmp.attach(this);
+      this._draw();
+
+      p = this.prog.advectRev;
+      this._bindQuad(p);
+      gl.uniform2f(p.u.uTexel, dyeTexel[0], dyeTexel[1]);
+      gl.uniform1f(p.u.uDt, dt);
+      this._bindTex(0, this.velocity.read.tex, p.u.uVel);
+      this._bindTex(1, this.dyeTmp.tex, p.u.uSrc);
+      this.dyeTmp2.attach(this);
+      this._draw();
+
+      p = this.prog.maccormack;
+      this._bindQuad(p);
+      gl.uniform2f(p.u.uTexel, dyeTexel[0], dyeTexel[1]);
+      gl.uniform1f(p.u.uDt, dt);
+      gl.uniform1f(p.u.uDissipation, this.dissipation);
+      this._bindTex(0, this.dye.read.tex, p.u.uOrig);
+      this._bindTex(1, this.dyeTmp.tex, p.u.uFwd);
+      this._bindTex(2, this.dyeTmp2.tex, p.u.uRev);
+      this._bindTex(3, this.velocity.read.tex, p.u.uVel);
+      this.dye.write.attach(this);
+      this._draw();
+      this.dye.swap();
+    } else {
+      gl.uniform2f(p.u.uTexel, this.dye.texel[0], this.dye.texel[1]);
+      gl.uniform1f(p.u.uDissipation, this.dissipation);
+      gl.uniform1f(p.u.uIsDye, 1);
+      this._bindTex(0, this.velocity.read.tex, p.u.uVel);
+      this._bindTex(1, this.dye.read.tex, p.u.uSrc);
+      this.dye.write.attach(this);
+      this._draw();
+      this.dye.swap();
+    }
   };
 
   FluidDye.prototype.draw = function () {
@@ -567,6 +669,8 @@
     gl.uniform1f(p.u.uMandalaAmt, this.mandalaAmt);
     gl.uniform1f(p.u.uLight, this.backdrop === 'light' ? 1 : 0);
     gl.uniform1f(p.u.uDyeGain, this.dyeGain);
+    gl.uniform1f(p.u.uSharp, this.sharp ? 1 : 0);
+    gl.uniform2f(p.u.uTexel, this.dye.texel[0], this.dye.texel[1]);
     this._draw();
   };
 
@@ -670,6 +774,7 @@
     root.__fluidDye = {
       dpr: this.dpr,
       sim: [this.simW, this.simH],
+      dye: [this.dyeW, this.dyeH],
       canvas: [this.canvas.width, this.canvas.height],
       halfFloat: this.halfFloat,
       reduced: this.reduced

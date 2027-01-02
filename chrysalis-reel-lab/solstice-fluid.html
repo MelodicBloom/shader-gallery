@@ -320,9 +320,10 @@ vec3 sceneGrid(vec2 uv){
  vec3 up=cross(rgt,fwd);
  vec3 rd=normalize(rgt*uv.x+up*uv.y+fwd*1.65);
  vec3 sky=bgFluid(uv*1.05+vec2(0.,.25),1.)*1.05+MC3*exp(-abs(uv.y+.15)*3.)*.25;
- if(HAS_TEX>.5)sky=mix(sky,mandalaAt(vec2(uv.x*.66,uv.y*.42+.10))*2.1,.78*smoothstep(-.15,.8,uv.y));
- sky+=vec3(.91,.78,.48)*exp(-abs(uv.y-.02)*7.)*.20; /* gold horizon */
- if(rd.y>-.02)return sky;
+ if(HAS_TEX>.5)sky=mix(sky,mandalaAt(vec2(uv.x*.66,uv.y*.42+.10))*1.85,.74); /* lotus stays readable across the old waterline */
+ sky+=vec3(.91,.78,.48)*exp(-abs(uv.y-.02)*3.2)*.08; /* soft gold haze, no hard horizon */
+ float water=smoothstep(.07,-.11,rd.y);
+ if(water<.002)return sky;
  float t=.1;vec3 p=ro;bool hit=false;
  for(int i=0;i<28;i++){
   p=ro+rd*t;float h=heightAt(p.xz);
@@ -365,7 +366,7 @@ vec3 sceneGrid(vec2 uv){
    if(tt>0.&&tt<t){vec3 bn=normalize(ro+rd*tt-ctr);
     col=glassShade(col,rd,bn,uv,h1,.45);}}}
  col=mix(col,sky,1.-exp(-t*.10));
- return col;}
+ return mix(sky,col,water);}
 
 void main(){
  vec2 uv=(gl_FragCoord.xy-.5*R)/min(R.x,R.y);
@@ -383,8 +384,12 @@ void main(){
  float conc=clamp(dye.a,0.,1.);
  if(conc>.003){
   vec3 sheen=thinFilm(.35+.65*conc,MPAR.y*(.5+conc));
-  vec3 pig=dye.rgb*(.75+.55*conc)+sheen*MPAR.z*conc*.58;
-  col=mix(col,pig,conc*.42);}
+  vec3 chroma=dye.rgb/max(conc,.10);
+  vec3 oil=mix(chroma*.62, sheen, .38+.42*MPAR.z);
+  oil+=sheen*MPAR.z*conc*.35;
+  float peak=max(oil.r,max(oil.g,oil.b));
+  oil*= (peak/(1.+peak*1.2))/max(peak,1e-4);
+  col=mix(col,min(oil,vec3(.72)),smoothstep(.015,.22,conc)*.82);}
  col*=GLOW;
  col*=1.-.46*smoothstep(.65,1.45,length(uv));
  col=clamp(col*(2.51*col+.03)/(col*(2.43*col+.59)+.14),0.,1.); /* ACES */
@@ -448,8 +453,12 @@ function sceneFS(kind){
  float conc=clamp(dye.a,0.,1.);
  if(conc>.003){
   vec3 sheen=thinFilm(.35+.65*conc,MPAR.y*(.5+conc));
-  vec3 pig=dye.rgb*(.75+.55*conc)+sheen*MPAR.z*conc*.58;
-  col=mix(col,pig,conc*.42);}
+  vec3 chroma=dye.rgb/max(conc,.10);
+  vec3 oil=mix(chroma*.62, sheen, .38+.42*MPAR.z);
+  oil+=sheen*MPAR.z*conc*.35;
+  float peak=max(oil.r,max(oil.g,oil.b));
+  oil*= (peak/(1.+peak*1.2))/max(peak,1e-4);
+  col=mix(col,min(oil,vec3(.72)),smoothstep(.015,.22,conc)*.82);}
 `+grade+'}\n';}
 const sceneProg=[null,null,null];
 function useSceneProgram(kind){
@@ -489,9 +498,10 @@ function ensureFluid(){
   gl:gl, display:false, autoStart:false, autoPointer:false, pointerEventsNone:false,
   resizeCanvas:false, seed:true,
   palette:['#e8c87a','#7c3aed','#22d3ee','#e879c6','#c94f8e','#0e9a92'],
-  splatRadius:4.6, splatForce:6.4, curl:3.4,
-  dissipation:0.055, velocityDissipation:0.09,
-  pressureIters:16, simScale:0.38
+  splatRadius:1.8, splatForce:6.6, curl:8.8,
+  dissipation:0.055, velocityDissipation:0.065,
+  pressureIters:24, simScale:0.68, dyeScale:1.0,
+  sharp:true, maccormack:true
  });
 }
 function clearDye(){if(fluid)fluid.clear();requestFrame();}
@@ -544,7 +554,7 @@ cv.addEventListener('pointermove',e=>{
  if(fluid){
   const x=e.clientX/innerWidth, y=1-e.clientY/innerHeight;
   const pig=pigmentColor();
-  fluid.splat(x,y,vx*0.08,vy*0.08,pig);
+  fluid.splat(x,y,vx*0.16,vy*0.16,pig);
  }
  drag.lx=e.clientX;drag.ly=e.clientY;drag.lt=now;requestFrame();});
 function endDrag(e){
