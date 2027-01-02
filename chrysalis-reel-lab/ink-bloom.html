@@ -1,11 +1,107 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><circle cx=%2250%22 cy=%2250%22 r=%2242%22 fill=%22%23f97316%22/></svg>">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chrysalis Ink Bloom — Jennipher Laura</title>
-<style>body{margin:0;background:#070a06;color:#f4eefc;font-family:Georgia,'Times New Roman',serif;overflow:hidden}
-#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
-body::before{content:'';position:fixed;inset:0;z-index:1;pointer-events:none;background:linear-gradient(180deg,rgba(5,3,16,.55),transparent 22%,transparent 78%,rgba(5,3,16,.62))}
-h1{position:fixed;top:20px;left:22px;margin:0;font-weight:400;font-size:clamp(23px,6vw,34px);line-height:1.12;letter-spacing:.01em;text-shadow:0 2px 18px rgba(0,0,0,.85);z-index:2;pointer-events:none}
+<style>html,body{margin:0;background:#070a06;color:#f4eefc;font-family:Georgia,'Times New Roman',serif;overflow:hidden;height:100%}
+#gl,#bubbles{position:fixed;inset:0;width:100%;height:100%;display:block}
+#gl{touch-action:none;cursor:grab;pointer-events:none}
+#bubbles{pointer-events:none;z-index:1}
+body::before{content:'';position:fixed;inset:0;z-index:2;pointer-events:none;background:linear-gradient(180deg,rgba(5,3,16,.45),transparent 22%,transparent 78%,rgba(5,3,16,.55))}
+h1{position:fixed;top:20px;left:22px;margin:0;font-weight:400;font-size:clamp(23px,6vw,34px);line-height:1.12;letter-spacing:.01em;text-shadow:0 2px 18px rgba(0,0,0,.85);z-index:3;pointer-events:none}
 h1 small{display:block;font:600 10px system-ui;letter-spacing:.34em;text-transform:uppercase;color:#e8c87a;margin-bottom:7px}
-p{position:fixed;left:22px;bottom:20px;margin:0;font:500 12px/1.55 system-ui;max-width:272px;color:rgba(244,238,252,.88);text-shadow:0 1px 12px #000;z-index:2;pointer-events:none}</style></head><body>
-<canvas id="gl" aria-label="Orange and green ink with bubbles over a mandala. Drag to stir."></canvas><h1><small>Chrysalis</small>Ink Bloom</h1><p>Orange and green ink blooming over her ember mandala. Drag to stir · tap for ripples. Original by Jennipher Laura.</p>
-<script>window.__sceneMode=3</script><script src="scenes.js"></script><script src="controls.js"></script>
+p{position:fixed;left:22px;bottom:20px;margin:0;font:500 12px/1.55 system-ui;max-width:272px;color:rgba(244,238,252,.88);text-shadow:0 1px 12px #000;z-index:3;pointer-events:none}</style></head><body>
+<canvas id="gl" aria-label="Orange and green ink with bubbles over a mandala. Drag to stir."></canvas>
+<canvas id="bubbles" aria-hidden="true"></canvas>
+<h1><small>Chrysalis</small>Ink Bloom</h1>
+<p>Orange and green ink blooming over her ember mandala. Drag to stir · tap for ripples. Original by Jennipher Laura.</p>
+<script src="fluid-dye.js"></script>
+<script>
+(function(){
+  var canvas = document.getElementById('gl');
+  canvas.style.pointerEvents = 'none';
+  var fluid = FluidDye.mount(canvas, {
+    palette: ['#f97316', '#1f7a45', '#f97316', '#2f9a58'],
+    splatRadius: 3.6,
+    splatForce: 4.2,
+    curl: 4.2,
+    dissipation: 0.11,
+    velocityDissipation: 0.085,
+    backdrop: 'dark',
+    backdropColor: '#070a06',
+    mandala: 'assets/mandala-ember.jpg',
+    mandalaAmount: 0.34,
+    dyeGain: 0.78,
+    pressureIters: 20,
+    seed: true,
+    listenTarget: window
+  });
+  window.__inkFluid = fluid;
+  fluid.splat(0.42, 0.58, 0.22, 0.06, [0.976, 0.451, 0.086]);
+  fluid.splat(0.58, 0.46, -0.16, 0.10, [0.12, 0.48, 0.27]);
+  fluid.splat(0.50, 0.38, 0.08, -0.14, [0.976, 0.451, 0.086]);
+  fluid.splat(0.36, 0.42, 0.10, 0.12, [0.18, 0.55, 0.30]);
+
+  /* glass bubbles — visual only; never writes window.__lab audio fields */
+  var bc = document.getElementById('bubbles');
+  var ctx = bc.getContext('2d');
+  var bubbles = [];
+  var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function resizeBubbles(){
+    var dpr = Math.min(devicePixelRatio || 1, 2);
+    bc.width = Math.round(innerWidth * dpr);
+    bc.height = Math.round(innerHeight * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  function spawn(n){
+    for (var i = 0; i < n; i++) {
+      bubbles.push({
+        x: Math.random() * innerWidth,
+        y: innerHeight + Math.random() * 80,
+        r: 7 + Math.random() * 22,
+        vy: 12 + Math.random() * 22,
+        vx: (Math.random() - 0.5) * 10,
+        wob: Math.random() * 6.28
+      });
+    }
+  }
+  spawn(18);
+  addEventListener('resize', resizeBubbles);
+  resizeBubbles();
+  var last = performance.now();
+  function drawBubbles(now){
+    requestAnimationFrame(drawBubbles);
+    var dt = Math.min(0.05, (now - last) / 1000); last = now;
+    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    for (var i = 0; i < bubbles.length; i++) {
+      var b = bubbles[i];
+      if (!reduced) {
+        b.wob += dt * 1.4;
+        b.y -= b.vy * dt;
+        b.x += (b.vx + Math.sin(b.wob) * 8) * dt;
+      }
+      if (b.y < -40) { b.y = innerHeight + 20; b.x = Math.random() * innerWidth; }
+      var g = ctx.createRadialGradient(b.x - b.r * 0.28, b.y - b.r * 0.32, b.r * 0.08, b.x, b.y, b.r);
+      g.addColorStop(0, 'rgba(255,255,255,0.20)');
+      g.addColorStop(0.55, 'rgba(255,255,255,0.03)');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 6.2831);
+      ctx.fillStyle = g; ctx.fill();
+      ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 6.2831);
+      ctx.strokeStyle = 'rgba(255, 236, 210, 0.42)'; ctx.lineWidth = 1.2; ctx.stroke();
+      ctx.beginPath(); ctx.arc(b.x - b.r * 0.32, b.y - b.r * 0.34, b.r * 0.16, 0, 6.2831);
+      ctx.fillStyle = 'rgba(255,255,255,0.38)'; ctx.fill();
+    }
+  }
+  requestAnimationFrame(drawBubbles);
+
+  /* tap ripples: extra dye bloom, still pointer-local */
+  addEventListener('pointerdown', function(e){
+    var x = e.clientX / innerWidth;
+    var y = 1 - e.clientY / innerHeight;
+    fluid.splat(x, y, 0.02, 0.01, [0.976, 0.451, 0.086]);
+    fluid.splat(x + 0.01, y - 0.01, -0.015, 0.02, [0.12, 0.48, 0.27]);
+  }, { passive: true });
+})();
+</script>
+<script src="controls.js"></script>
 </body></html>

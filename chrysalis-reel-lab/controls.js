@@ -9,7 +9,7 @@ const css=document.createElement('style');css.textContent=`
 #lab{position:fixed;right:12px;top:12px;z-index:50;width:min(280px,86vw);background:linear-gradient(160deg,#160d2ae6,#0a0618e6);border:1px solid #e8c87a38;border-radius:18px;padding:12px 14px;color:#f4eefc;font:600 12px system-ui;backdrop-filter:blur(14px);max-height:92vh;overflow:auto;box-shadow:0 18px 50px #000a}
 #lab h2{margin:0 0 8px;font:400 18px Georgia,serif}#lab label{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:5px 0}
 #lab input[type=range]{flex:1;accent-color:#e879c6;min-width:90px}#lab select{background:#1c1430;color:#fff;border:1px solid #ffffff44;border-radius:8px;padding:5px;max-width:170px}
-#lab .row{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}#lab button{background:#ffffff18;color:#fff;border:1px solid #ffffff44;border-radius:999px;padding:7px 11px;font:700 12px system-ui;cursor:pointer}
+#lab .row{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}#lab button{background:#ffffff18;color:#fff;border:1px solid #ffffff44;border-radius:999px;padding:10px 14px;min-height:44px;min-width:44px;font:700 12px system-ui;cursor:pointer}
 #lab button.on{background:#e879c6;color:#160a1c}#lab .val{width:34px;text-align:right;color:#f0b7d8}#labToggle{position:fixed;right:12px;top:12px;z-index:51}
 @media(max-width:640px){#lab{top:auto;bottom:12px;right:12px;left:12px;width:auto;max-height:52vh}}`;
 document.head.appendChild(css);
@@ -37,7 +37,7 @@ function sync(){sliders.forEach(s=>{const el=$('lab_'+s[0]);el.value=S[s[0]];$('
 sliders.forEach(s=>$('lab_'+s[0]).addEventListener('input',e=>{S[s[0]]=+e.target.value;$('labPreset').value='';sync()}));
 $('labPreset').onchange=e=>{const p=presets[e.target.value];if(p){Object.assign(S,p);sync()}};
 $('labScene').onchange=e=>location.href=e.target.value;
-function labCollapse(){panel.style.display='none';if($('labToggle'))return;const b=document.createElement('button');b.id='labToggle';b.textContent='Controls';b.style.cssText='position:fixed;right:12px;top:12px;z-index:51;background:#160d2ad9;color:#f4eefc;border:1px solid #e8c87a55;border-radius:999px;padding:9px 15px;font:700 12px system-ui;backdrop-filter:blur(10px);cursor:pointer';b.onclick=()=>{panel.style.display='';b.remove()};document.body.appendChild(b)}
+function labCollapse(){panel.style.display='none';if($('labToggle'))return;const b=document.createElement('button');b.id='labToggle';b.textContent='Controls';b.style.cssText='position:fixed;right:12px;top:12px;z-index:51;background:#160d2ad9;color:#f4eefc;border:1px solid #e8c87a55;border-radius:999px;padding:10px 16px;min-height:44px;min-width:44px;font:700 12px system-ui;backdrop-filter:blur(10px);cursor:pointer';b.onclick=()=>{panel.style.display='';b.remove()};document.body.appendChild(b)}
 $('labHide').onclick=labCollapse;
 // Art direction: the scene is the hero — deck starts collapsed on phones.
 if(innerWidth<640&&!new URLSearchParams(location.search).has('controls'))labCollapse();
