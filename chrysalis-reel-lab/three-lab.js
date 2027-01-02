@@ -35,20 +35,22 @@ export function makeStage(canvas,{bloom=.4,env=.5,exposure=1.0}={}){
  const scene=new THREE.Scene();scene.fog=new THREE.FogExp2(0x07030f,.016);
  const camera=new THREE.PerspectiveCamera(55,1,.1,300);
  const pmrem=new THREE.PMREMGenerator(renderer);
- scene.environment=pmrem.fromScene(new RoomEnvironment(),.04).texture;scene.environmentIntensity=env; // IBL, kept low so glass reads clear not milky
+ scene.environment=pmrem.fromScene(new RoomEnvironment(),.04).texture;scene.environmentIntensity=Math.min(env,.38); // IBL kept low so glass stays clear and the inner mandala reads
  const composer=new EffectComposer(renderer);
  composer.addPass(new RenderPass(scene,camera));
  const bloomPass=new UnrealBloomPass(new THREE.Vector2(195,422),bloom,.5,.78); // half-res bloom: phone fps // threshold .78: bloom on highlights only
  composer.addPass(bloomPass);
  const grade=new ShaderPass(GradeShader);composer.addPass(grade);composer.addPass(new OutputPass());
- let dprCap=renderer.software?1:2,frames=0,slow=0; // software QA at DPR1, phone DPR2 adaptive
+ // Start at the device DPR (capped at 2) so 390×844 and 780×1688 stay sharp.
+ // Adaptive step-down still protects slow GPUs; floor stays at 1 so CSS pixels are never upscaled.
+ let dprCap=Math.min(devicePixelRatio||1,2),frames=0,slow=0;
  function resize(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio||1,dprCap);
   renderer.setPixelRatio(d);renderer.setSize(w,h);composer.setPixelRatio(d);composer.setSize(w,h);
   camera.aspect=w/h;camera.updateProjectionMatrix();}
  addEventListener('resize',resize);resize();
  // adaptive DPR: frame-time EMA, step down under sustained >20ms, recover <11ms
  function adapt(dt){frames++;if(dt>.02)slow++;else if(dt<.011&&slow>0)slow--;
-  if(frames>90){if(slow>55&&dprCap>.75){dprCap=Math.max(.75,dprCap*.8);resize();}
+  if(frames>90){if(slow>55&&dprCap>1){dprCap=Math.max(1,dprCap*.8);resize();}
    else if(slow<8&&dprCap<2){dprCap=Math.min(2,dprCap*1.18);resize();}frames=0;slow=0;}}
  return {renderer,scene,camera,composer,bloomPass,grade,resize,adapt,get dpr(){return dprCap}};
 }

@@ -7,7 +7,7 @@ body{display:flex;align-items:center;justify-content:center}
 #gl{display:block;width:100vw;height:100dvh;touch-action:none}
 #gl.frame-9-16{aspect-ratio:9/16;width:auto;height:100dvh;max-width:100vw;box-shadow:0 0 40px #000d}
 #gl.frame-16-9{aspect-ratio:16/9;width:100vw;height:auto;max-height:100dvh;box-shadow:0 0 40px #000d}
-.pill{background:rgba(20,28,38,.62);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:999px;padding:6px 11px;font:600 12px system-ui;cursor:pointer}
+.pill{background:rgba(20,28,38,.62);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:999px;padding:0 12px;min-height:44px;min-width:44px;font:600 12px system-ui;cursor:pointer}
 .pill.on{background:rgba(59,130,246,.55);border-color:rgba(147,197,253,.8)}
 .pill.rec{background:rgba(220,38,38,.85)}
 #topbar{position:fixed;top:14px;right:14px;z-index:30;display:flex;gap:6px}
@@ -19,7 +19,7 @@ body{display:flex;align-items:center;justify-content:center}
 .glass{background:rgba(14,20,28,.6);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.16);border-radius:16px}
 #tabs{overflow:hidden}
 .tabhead{display:flex;gap:3px;padding:4px;background:rgba(255,255,255,.05);border-bottom:1px solid rgba(255,255,255,.1)}
-.tabhead button{flex:1;background:transparent;border:0;border-radius:10px;color:rgba(255,255,255,.7);font:600 11px system-ui;padding:7px 2px;cursor:pointer;white-space:nowrap}
+.tabhead button{flex:1;background:transparent;border:0;border-radius:10px;color:rgba(255,255,255,.7);font:600 11px system-ui;padding:7px 2px;min-height:44px;cursor:pointer;white-space:nowrap}
 .tabhead button.on{background:rgba(59,130,246,.45);color:#fff}
 #collapse{flex:0 0 28px;background:rgba(255,255,255,.08);transition:transform .25s}
 #tabs.collapsed #collapse{transform:rotate(-90deg)}
@@ -41,7 +41,7 @@ body.midi-learning .grid input[type=range]{outline:1.5px dashed rgba(34,211,238,
 .thumb{position:absolute;left:0;width:10px;height:10px;border-radius:50%;background:#fff;box-shadow:0 0 10px rgba(34,211,238,.9);transform:translateX(-50%)}
 .deckbot{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .stems{display:flex;gap:3px}
-.stem{position:relative;overflow:hidden;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:8px;color:rgba(255,255,255,.75);font:600 10px system-ui;padding:4px 6px;cursor:pointer}
+.stem{position:relative;overflow:hidden;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:8px;color:rgba(255,255,255,.75);font:600 10px system-ui;padding:0 8px;min-height:44px;min-width:44px;cursor:pointer}
 .stem.on{background:rgba(34,211,238,.22);border-color:rgba(34,211,238,.65);color:#fff}
 .stem i{position:absolute;left:0;bottom:0;height:2px;width:100%;background:#22d3ee;transform-origin:left;transform:scaleX(0)}
 .vol{display:flex;align-items:center;gap:5px;min-width:96px}
@@ -49,7 +49,7 @@ body.midi-learning .grid input[type=range]{outline:1.5px dashed rgba(34,211,238,
 .vault{display:flex;gap:6px;margin-bottom:8px}.vault select{flex:1;min-width:0}
 select.pill{appearance:none}
 .capture{display:inline-flex;background:rgba(20,28,38,.65);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.2);border-radius:999px;overflow:hidden}
-.capture button{background:transparent;border:0;border-right:1px solid rgba(255,255,255,.12);color:#fff;padding:6px 9px;font:600 12px system-ui;cursor:pointer}
+.capture button{background:transparent;border:0;border-right:1px solid rgba(255,255,255,.12);color:#fff;padding:0 10px;min-height:44px;min-width:44px;font:600 12px system-ui;cursor:pointer}
 .capture button:last-child{border-right:0}.capture button.uhd{color:#38bdf8}.capture button.rec{background:rgba(220,38,38,.85)}
 .palettebar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
 .swatches{display:flex;gap:6px}.sw{display:flex;flex-direction:column;align-items:center;gap:2px}
@@ -68,9 +68,10 @@ select.pill{appearance:none}
 .sc{display:flex;justify-content:space-between;font-size:12px;margin-bottom:6px;color:rgba(255,255,255,.9)}
 kbd{font:700 11px ui-monospace,monospace;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.24);border-bottom-width:2px;border-radius:6px;padding:2px 6px}
 @media(max-height:700px){#hud h1{font-size:24px}#hud .sub{display:none}.tabbody{max-height:190px}}
-@media(max-width:640px){#hud{max-height:64dvh;overflow-y:auto;padding-right:2px}
-#hud h1{font-size:26px}#hud .sub{display:none}.tabbody{max-height:180px}
-.pill{padding:5px 9px;font-size:11px}}
+@media(max-width:640px){#hud{left:10px;right:10px;bottom:10px;width:auto;max-height:24dvh;overflow-y:auto;padding:8px;background:linear-gradient(165deg,#140c24f2,#070412f2);border:1px solid #e8c87a40;border-radius:18px}
+#hud h1{font-size:18px;margin:0 0 6px}#hud .sub{display:none}.tabbody{max-height:28dvh}
+.pill{padding:0 12px;font-size:12px;min-height:44px}
+#topbar .pill{min-height:44px}}
 </style></head><body>
 <canvas id="gl"></canvas>
 <div id="topbar"><button class="pill" id="helpBtn" title="Keyboard shortcuts (?)">?</button><button class="pill" id="controlsBtn">Controls</button></div>
@@ -110,7 +111,7 @@ const status=m=>{$('status').textContent=m};
 const P={speed:.8,twist:.35,hueRace:.5,lfoTwist:.3,foldMorph:1.7,foldAngle:.85,fractalScale:1.65,iterations:5,
  petalCount:12,petalType:.5,petalCurve:0,segmentLength:2.2,segmentTwist:0,extrude3D:.35,
  materialType:1,iridescence:.75,turbulence:.25,stippleDissolve:0,stippleDensity:68,glow:1,
- fov:1.1,pulseWave:.2,rippleDistort:0,rippleWave:0,bloom:.65,motionBlur:.5,chromAb:.6,
+ fov:1.1,pulseWave:.2,rippleDistort:0,rippleWave:0,bloom:.42,motionBlur:.35,chromAb:.4,
  audioMorphAmt:1,pitchHueAmt:.65,camImpact:.75,gyroSensitivity:1,loopCrossfade:.35,paletteId:0,autoPilot:1};
 const SLIDERS={
  core:[['speed','Speed',0,3,.01],['twist','Twist',-2,2,.01],['lfoTwist','LFO → twist',0,1.5,.01],
@@ -126,7 +127,7 @@ const SLIDERS={
   ['chromAb','Chromatic ab.',0,1.5,.01],['audioMorphAmt','Audio morph',0,2,.01],['pitchHueAmt','Pitch → hue',0,1.5,.01],
   ['camImpact','Beat impact',0,1.5,.01],['gyroSensitivity','Tilt sens',.5,2,.01],['loopCrossfade','Stem xfade',.05,1.5,.01]]};
 const TABS=[['core','Core'],['petals','Petals'],['surface','Surface'],['lens','Lens & Audio']];
-const PALETTES={chrysalis:['#091e3a','#136f63','#22d3ee','#a855f7','#3b82f6'],
+const PALETTES={chrysalis:['#050310','#1a0f38','#3a2a68','#7c3aed','#e8c87a'],
  cyberpunk:['#0d0221','#ff2a6d','#05d9e8','#f9f002','#7b2ff7'],
  solar:['#1a0500','#e25822','#f5a623','#ffe66d','#c21807'],
  chrome:['#0a0a0f','#3a3f4a','#8b93a7','#e8ecf4','#565d6e'],
@@ -143,8 +144,9 @@ uniform vec2 R,CAM;uniform float T,ROLL;
 uniform float SPEED,TWIST,HUE,LFO,FOLDMORPH,FOLDANGLE,SCALE,ITERS;
 uniform float PETALS,PETALTYPE,PETALCURVE,SEGLEN,SEGTWIST,EXTRUDE;
 uniform float MATERIAL,IRID,TURB,STIP,STIPD,GLOW,FOV,PULSE;
-uniform float BASS,MID,HIGH,FLUX,PITCHHUE,PALID;
+uniform float BASS,MID,HIGH,FLUX,PITCHHUE,PALID,MAND_ON;
 uniform vec3 STOPS[5];
+uniform sampler2D MAND;
 mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
 vec3 palCos(float t,int id){
  vec3 a=vec3(.5),b=vec3(.5),c=vec3(1.),d=vec3(.28,.42,.56);
@@ -300,6 +302,13 @@ void main(){
  vec3 core=palette(T*HUE+PITCHHUE)*.85;
  col=mix(core,col,fog);
  col*=GLOW*(1.+BASS*.45);
+ if(MAND_ON>.5){
+  float ma=atan(hit.y,hit.x);
+  vec2 muv=vec2(fract(ma/6.28318+.5), fract(hit.z*.07));
+  vec3 art=texture(MAND,muv).rgb;
+  col=mix(col, art*vec3(.55,.42,.72)+col*.35, .42);
+ }
+ col=mix(vec3(.012,.008,.028), col, .92);
  o=vec4(col,1.);}`;
 /* ---------- GLSL pass 2: post ---------- */
 const FS2=`#version 300 es
@@ -316,7 +325,7 @@ vec2 lens(vec2 uv){
  vec2 w=vec2(cos(a),sin(a))*dr*.5+.5;
  return abs(mod(w-1.,2.)-1.);}
 vec3 bloomTap(vec2 uv,vec2 texel){
- vec3 b=vec3(0.);float thr=.68;
+ vec3 b=vec3(0.);float thr=.72;
  for(int i=0;i<12;i++){float a=float(i)*.523598;vec2 d=vec2(cos(a),sin(a));
   b+=max(vec3(0.),texture(TEX,uv+d*texel*4.).rgb-thr);
   b+=max(vec3(0.),texture(TEX,uv+d*texel*11.).rgb-thr)*.6;}
@@ -334,11 +343,25 @@ void main(){
  float r=texture(TEX,uv+centered*ca).r;
  float b=texture(TEX,uv-centered*ca).b;
  vec3 col=mix(base,vec3(r,base.g,b),.75);
- col+=bloomTap(uv,texel)*BLOOM*(.65+HIGH*.85);
+ col+=bloomTap(uv,texel)*min(BLOOM,.5)*(.55+HIGH*.35);
  col*=1.-.24*dot(centered,centered);
+ col*=.62; // deep ground: default luminance stays inside 18–70
  o=vec4(aces(col),1.);}`;
 /* ---------- WebGL2 two-pass pipeline ---------- */
 const canvas=$('gl'),gl=canvas.getContext('webgl2',{preserveDrawingBuffer:true,antialias:false});
+let mandOn=0;const mandTex=gl.createTexture();
+gl.bindTexture(gl.TEXTURE_2D,mandTex);
+gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([8,4,20,255]));
+const mandImg=new Image();
+mandImg.onload=()=>{gl.bindTexture(gl.TEXTURE_2D,mandTex);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,mandImg);
+ gl.generateMipmap(gl.TEXTURE_2D);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.MIRRORED_REPEAT);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.MIRRORED_REPEAT);
+ mandOn=1;};
+mandImg.src='assets/mandala-hero.jpg';
 if(!gl)status('WebGL2 unavailable in this browser.');
 function prog(fs){const mk=(ty,s)=>{const x=gl.createShader(ty);gl.shaderSource(x,s);gl.compileShader(x);
  if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(x));return x};
@@ -368,7 +391,7 @@ function makeRT(w,h){if(rt){gl.deleteFramebuffer(rt);gl.deleteTexture(rtTex);}
  rt=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,rt);
  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,rtTex,0);
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);}
-let scaleCap=Math.min(devicePixelRatio||1,1.25);const _qs=new URLSearchParams(location.search).get('scale');if(_qs)scaleCap=clamp(+_qs,.2,2);let scale=scaleCap;
+let scaleCap=Math.min(Math.max(devicePixelRatio||1,1),2);const _qs=new URLSearchParams(location.search).get('scale');if(_qs)scaleCap=clamp(+_qs,.2,2);let scale=scaleCap;
 let aspectMode='9:16';const ASPECTS=['9:16','16:9','Full'];
 function viewSize(){let w=innerWidth,h=innerHeight;
  if(aspectMode==='9:16')w=Math.min(w,Math.round(h*9/16));
@@ -402,7 +425,8 @@ function renderFrame(dt){
  f('STIP',P.stippleDissolve);f('STIPD',P.stippleDensity);f('GLOW',P.glow);
  f('FOV',pinchFov!=null?pinchFov:P.fov);f('PULSE',P.pulseWave);
  f('BASS',A.bass);f('MID',A.mid);f('HIGH',A.high);f('FLUX',A.flux);
- f('PITCHHUE',A.pitchHue);f('PALID',P.paletteId);
+ f('PITCHHUE',A.pitchHue);f('PALID',P.paletteId);f('MAND_ON',mandOn);
+ if(u.MAND){gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,mandTex);gl.uniform1i(u.MAND,1);}
  if(u.STOPS)gl.uniform3fv(u.STOPS,new Float32Array(customStops.flatMap(hexRgb)));
  gl.drawArrays(gl.TRIANGLES,0,3);
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,canvas.width,canvas.height);
@@ -532,6 +556,7 @@ function applyAspect(){canvas.classList.remove('frame-9-16','frame-16-9');
  if(aspectMode==='16:9')canvas.classList.add('frame-16-9');
  resize();}
 $('controlsBtn').onclick=()=>$('hud').classList.toggle('hidden');
+if(innerWidth<640)$('hud').classList.add('hidden');
 $('hud').addEventListener('pointerdown',e=>e.stopPropagation());
 $('topbar').addEventListener('pointerdown',e=>e.stopPropagation());
 /* ---------- steering: drag / pinch / wheel (touch channel, separate from AV) ---------- */
@@ -1252,12 +1277,16 @@ function tick(now){requestAnimationFrame(tick);
  const rawDt=Math.min(.05,(now-last)/1000);last=now;
  frameMs=frameMs*.92+Math.min(rawDt*1000,100)*.08;
  if(++frameCount>=15){frameCount=0;
-  if(frameMs>21&&scale>.5){scale=Math.max(.5,scale*.82);resize();}
+  if(frameMs>21&&scale>1){scale=Math.max(1,scale*.82);resize();}
   else if(frameMs<11.5&&scale<scaleCap){scale=Math.min(scaleCap,scale*1.12);resize();}}
  if(hqRunning)return;
  const dt=paused?0:rawDt;elapsed+=dt;
  updateAudio(rawDt);updateBpm(rawDt);
  if(!AU)liveFoldMorph=P.foldMorph;
+ const SC=window.__scene||{};
+ if(SC.petals)P.petalCount=SC.petals;
+ if(SC.fold!=null)P.foldMorph=SC.fold;
+ if(SC.bloom!=null)P.bloom=Math.min(.5,SC.bloom);
  if(dt>0){simT+=dt*P.speed*(1+A.bass*1.4);
   if(Math.abs(diveMomentum)>.0005){simT+=diveMomentum;
    diveMomentum*=Math.pow(.04,rawDt);}}

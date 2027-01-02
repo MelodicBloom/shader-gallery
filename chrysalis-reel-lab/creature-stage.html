@@ -5,12 +5,12 @@
 #hud .bar{display:flex;align-items:center;gap:10px}
 #hud h1{font:400 17px Georgia,serif;margin:0;letter-spacing:.02em;white-space:nowrap}
 #hud h1 em{color:#e8c87a;font-style:normal}
-#toggle{background:rgba(255,255,255,.08);color:#f4eefc;border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:5px 10px;font:700 11px system-ui;cursor:pointer}
+#toggle{background:rgba(255,255,255,.08);color:#f4eefc;border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:0 12px;min-height:44px;min-width:44px;font:700 12px system-ui;cursor:pointer}
 #panel{display:none;margin-top:9px}
 #hud.open #panel{display:block}
 #hud p{margin:3px 0 8px;line-height:1.5;color:#cfc4e8;font-weight:500}
 #hud .row{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
-#hud button.chip{background:rgba(255,255,255,.07);color:#f4eefc;border:1px solid rgba(255,255,255,.22);border-radius:999px;padding:6px 11px;font:700 12px system-ui;cursor:pointer}
+#hud button.chip{background:rgba(255,255,255,.07);color:#f4eefc;border:1px solid rgba(255,255,255,.22);border-radius:999px;padding:0 12px;min-height:44px;min-width:44px;font:700 12px system-ui;cursor:pointer}
 #hud button.chip.on{background:#e8c87a;color:#1c1206;border-color:#e8c87a}
 #hud label{display:flex;justify-content:space-between;gap:8px;margin:5px 0;align-items:center;color:#cfc4e8}
 #hud input[type=range]{flex:1;accent-color:#e879c6;min-width:80px}
@@ -81,7 +81,7 @@ function ribbon(pts,w0,fill,rim){
   for(let i=pts.length-1;i>0;i--){const a=pts[i],b=pts[i-1];
    ctx.moveTo(a.x+ps.ox,a.y+ps.oy);ctx.quadraticCurveTo((a.x+b.x)/2+ps.ox,(a.y+b.y)/2+ps.oy,b.x+ps.ox,b.y+ps.oy);
    ctx.strokeStyle=ps.c;ctx.globalAlpha=ps.a;
-   ctx.lineWidth=Math.max(.6,w0*Math.pow(1-i/pts.length,1.25)*ps.w);ctx.stroke()}
+   ctx.lineWidth=Math.max(.4,w0*Math.pow(1-i/pts.length,1.65)*ps.w);ctx.stroke()}
   ctx.globalAlpha=1}}
 const dust=[];for(let i=0;i<46;i++)dust.push({x:Math.random(),y:Math.random(),s:.6+Math.random()*1.5,ph:Math.random()*7});
 let last=performance.now(),T=0,seenInput=false;
@@ -91,7 +91,9 @@ function frame(now){requestAnimationFrame(frame);let dt=Math.max(0,Math.min(.033
  const sp=320*dt;if(keys.w)eye.ty-=sp;if(keys.s)eye.ty+=sp;if(keys.a)eye.tx-=sp;if(keys.d)eye.tx+=sp;
  let gx=0,gy=0;if(keys.arrowleft)gx-=1;if(keys.arrowright)gx+=1;if(keys.arrowup)gy-=1;if(keys.arrowdown)gy+=1;
  const pts=[...pointers.values()];if(pts[0]){eye.tx=pts[0].x;eye.ty=pts[0].y}
- if(pts[1]){eye.gtx=(pts[1].x/W-.5)*1.6;eye.gty=(pts[1].y/H-.5)*1.6}else if(gx||gy){eye.gtx=gx;eye.gty=gy}
+ const gaze=((window.__scene&&window.__scene.gaze)||1);
+ if(pts[1]){eye.gtx=(pts[1].x/W-.5)*1.6*gaze;eye.gty=(pts[1].y/H-.5)*1.6*gaze}else if(gx||gy){eye.gtx=gx;eye.gty=gy}
+ else if(!pts.length){eye.gtx=(eye.tx/W-.5)*1.2*gaze;eye.gty=(eye.ty/H-.5)*1.2*gaze}
  const gp=navigator.getGamepads&&[...navigator.getGamepads()].find(Boolean);
  if(gp){const dz=v=>Math.abs(v)>.22?v:0;eye.tx+=dz(gp.axes[0])*sp*1.6;eye.ty+=dz(gp.axes[1])*sp*1.6;
   if(dz(gp.axes[2])||dz(gp.axes[3])){eye.gtx=dz(gp.axes[2]);eye.gty=dz(gp.axes[3])}
@@ -147,7 +149,7 @@ function frame(now){requestAnimationFrame(frame);let dt=Math.max(0,Math.min(.033
    const a=tn.ang+sway;tn.p[0].x=eye.x+Math.cos(a)*R*.86;tn.p[0].y=eye.y+Math.sin(a)*R*.86;
    const curl=Math.sin(T*1.15+tn.ph*2.1)*170+((tn.ph*7)%2<1?150:-150);
    verlet(tn,dt,Math.cos(a)*125-Math.sin(a)*curl,Math.sin(a)*95+Math.cos(a)*curl+135);
-   ribbon(tn.p,21,sc.body,sc.rim);
+   ribbon(tn.p,16*((window.__scene&&window.__scene.reach)||1),sc.body,sc.rim);
    /* sucker glints */
    for(let i=4;i<tn.p.length;i+=3){const q=tn.p[i];ctx.beginPath();ctx.arc(q.x,q.y,Math.max(1,3.2*(1-i/tn.p.length)),0,7);
     ctx.fillStyle='rgba(232,200,122,.5)';ctx.fill()}});ctx.restore()}
@@ -176,21 +178,24 @@ function frame(now){requestAnimationFrame(frame);let dt=Math.max(0,Math.min(.033
  const lsh=ctx.createLinearGradient(0,eye.y-Re,0,eye.y-Re*.25);
  lsh.addColorStop(0,'rgba(36,16,70,.55)');lsh.addColorStop(1,'rgba(36,16,70,0)');
  ctx.fillStyle=lsh;ctx.fillRect(eye.x-Re,eye.y-Re,Re*2,Re*.8);ctx.restore();
- /* iris: thin-film fibres teal->gold, dark limbal ring */
- const ir=Re*.52,ig=ctx.createRadialGradient(px,py,2,px,py,ir);
- ig.addColorStop(0,`hsl(${sc.iris[2]},72%,58%)`);ig.addColorStop(.38,`hsl(${sc.iris[0]},68%,42%)`);
- ig.addColorStop(.78,`hsl(${sc.iris[1]},62%,26%)`);ig.addColorStop(1,'#160a2a');
- ctx.beginPath();ctx.arc(px,py,ir,0,7);ctx.fillStyle=ig;ctx.fill();
+ /* iris: her mandala under thin-film colour, dark limbal ring */
+ const ir=Re*((window.__scene&&window.__scene.iris)||.52);
  ctx.save();ctx.beginPath();ctx.arc(px,py,ir,0,7);ctx.clip();
- for(let i=0;i<72;i++){const a=i/72*Math.PI*2+Math.sin(i*12.9)*.03;
-  ctx.beginPath();ctx.moveTo(px+Math.cos(a)*ir*.20,py+Math.sin(a)*ir*.20);
-  ctx.lineTo(px+Math.cos(a)*ir*.98,py+Math.sin(a)*ir*.98);
-  ctx.strokeStyle=i%5?`hsla(${sc.iris[0]+(i%7)*4},80%,${58+(i%4)*7}%,.5)`:'rgba(232,200,122,.75)';
-  ctx.lineWidth=1;ctx.stroke()}
+ if(imgs[scene].complete&&imgs[scene].naturalWidth){
+  ctx.drawImage(imgs[scene],px-ir,py-ir,ir*2,ir*2);
+ }else{
+  ctx.fillStyle='#1a1030';ctx.fillRect(px-ir,py-ir,ir*2,ir*2);
+ }
+ ctx.globalCompositeOperation='overlay';
+ for(let i=0;i<48;i++){const a=i/48*Math.PI*2;
+  const film=.5+.5*Math.cos(6.2831*(.42+i*.013)+ (i%3));
+  ctx.strokeStyle=`hsla(${190+film*140},70%,${42+film*18}%,.55)`;
+  ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(px+Math.cos(a)*ir,py+Math.sin(a)*ir);ctx.stroke()}
+ ctx.globalCompositeOperation='source-over';
  const sheen=ctx.createRadialGradient(px-ir*.4,py-ir*.45,2,px,py,ir);
- sheen.addColorStop(0,'rgba(255,255,255,.34)');sheen.addColorStop(.5,'rgba(255,255,255,0)');
+ sheen.addColorStop(0,'rgba(255,255,255,.28)');sheen.addColorStop(.55,'rgba(255,255,255,0)');
  ctx.fillStyle=sheen;ctx.fillRect(px-ir,py-ir,ir*2,ir*2);ctx.restore();
- ctx.beginPath();ctx.arc(px,py,ir,0,7);ctx.strokeStyle=sc.limb;ctx.lineWidth=2.2;ctx.stroke();
+ ctx.beginPath();ctx.arc(px,py,ir,0,7);ctx.strokeStyle='rgba(232,200,122,.8)';ctx.lineWidth=1.6;ctx.stroke();
  ctx.beginPath();ctx.arc(px,py,Re*(.185-pulseT*.035),0,7);ctx.fillStyle='#050310';ctx.fill();
  const F0=Math.pow((1.376-1)/(1.376+1),2),fres=F0+(1-F0)*Math.pow(1-Math.min(1,Math.hypot(eye.gx,eye.gy)*.7),5);
  ctx.beginPath();ctx.arc(px-Re*.15,py-Re*.19,Re*.095,0,7);ctx.fillStyle=`rgba(255,255,255,${.72+fres*.28})`;ctx.fill();

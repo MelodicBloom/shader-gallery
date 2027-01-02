@@ -11,7 +11,7 @@
 // never writes __lab audio fields. Modes 2/3 keep their original pointer behaviour.
 (function(){
 const mode=window.__sceneMode||0;
-const c=document.getElementById('gl'),gl=c.getContext('webgl2');
+const c=document.getElementById('gl'),gl=c.getContext('webgl2',{preserveDrawingBuffer:true,antialias:true});
 const vs=`#version 300 es
 in vec2 p;void main(){gl_Position=vec4(p,0.,1.);}`;
 const fs=`#version 300 es
@@ -19,6 +19,9 @@ precision highp float;out vec4 o;uniform vec2 R,P,PVEL;uniform float T,SPEED,HUE
 uniform vec4 RIP0,RIP1; // xy centre (uv space), z age seconds, w strength
 uniform int MODE;
 uniform sampler2D MAND;uniform float MAND_ON; // her actual mandala artwork, per-scene asset
+uniform float SC0,SC1,SC2; // per-scene instrument controls
+uniform float PAL; // preset palette hue, radians
+uniform vec3 PALRGB;uniform float PALMIX;
 // ---- Chrysalis palette (SPEC hex, authored muted for ACES): ground #050310,
 // violet #7c3aed, teal #22d3ee, gold #e8c87a, rose #e879c6, ink #f4eefc.
 // Fixed stops only: no cosine rainbow, hue slider = small accent drift, not a race.
@@ -34,8 +37,14 @@ mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
 float smin(float a,float b,float k){float h=clamp(.5+.5*(b-a)/k,0.,1.);return mix(b,a,h)-k*h*(1.-h);}
 float hexd(vec2 p,float r){p=abs(p);return max(dot(p,vec2(.866,.5)),p.y)-r;}
 vec3 aces(vec3 x){return clamp(x*(2.51*x+.03)/(x*(2.43*x+.59)+.14),0.,1.);}
-vec3 grade(vec3 col,vec2 uv){col=aces(col*1.06);
- float l=dot(col,vec3(.299,.587,.114));col=mix(vec3(l),col,.88);
+vec3 grade(vec3 col,vec2 uv){ col=aces(col*1.06);
+ float pc=cos(PAL),ps=sin(PAL);
+ col=vec3(dot(col,vec3(.299+.701*pc+.168*ps,.587-.587*pc+.330*ps,.114-.114*pc-.497*ps)),
+          dot(col,vec3(.299-.299*pc-.328*ps,.587+.413*pc+.035*ps,.114-.114*pc+.292*ps)),
+          dot(col,vec3(.299-.300*pc+1.250*ps,.587-.588*pc-1.050*ps,.114+.886*pc-.203*ps)));
+ float l=dot(col,vec3(.299,.587,.114));
+ if(PALMIX>.01) col=mix(col, PALRGB*(.25+.95*l), PALMIX);
+ l=dot(col,vec3(.299,.587,.114));col=mix(vec3(l),col,.52);
  col*=1.-.24*pow(length(uv)*.60,2.4);
  col+=(hash21(gl_FragCoord.xy)-.5)*.010;return clamp(col,0.,1.);}
 // her mandala, restrained: violet ground, teal body, rose petals, thin gold rings
@@ -100,11 +109,11 @@ vec3 mapPetal(vec3 p,float t){
  float tube=.082+.007*petalWave+BASS*.020+PRESS*TOUCH*.014;
  float d;
  if(mod(k,2.)<.5){ // smooth scalloped petal ring (no spikes)
-   float Rr=1.10+.032*petalWave+.012*cos(th*SYM*2.);
+   float Rr=1.28*SC0+.032*petalWave+.012*cos(th*SYM*2.);
    d=length(vec2(r-Rr,dz))-tube;
  }else{ // hex gate
    float hd=hexd(q,1.02+.018*petalWave);
-   d=length(vec2(hd,dz))-tube*.95;
+   d=length(vec2(hd,dz))-tube*.95*SC0;
  }
  // slender inner gold ring, counter-rotated, second depth layer
  vec2 q2=rot(-k*.5-TWIST*p.z*.14)*p.xy;
@@ -126,7 +135,7 @@ float aoPetal(vec3 p,vec3 n,float t){
   occ+=(h-mapPetal(p+n*h,t).x)*sca;sca*=.72;}
  return clamp(1.-1.9*occ,0.,1.);}
 vec3 scenePetal(vec2 uv,float t){
- float travel=t*SPEED*1.15;
+ float travel=t*SPEED*1.15*SC1;
  vec3 ro=vec3(sin(t*.23)*.14+P.x*.55+PVEL.x*.08,cos(t*.19)*.11+P.y*.55+PVEL.y*.08,travel);
  vec2 ruv=rot(clamp(-PVEL.x*.14,-.20,.20))*uv;
  vec3 rd=normalize(vec3(ruv*(1.-BASS*.06),1.95*PINCH));
@@ -176,7 +185,7 @@ vec3 scenePetal(vec2 uv,float t){
    // brainstorm top-1: gold ring pulse as a gate passes the camera
    float passPulse=pow(.5+.5*cos(6.2831*travel/2.05),10.)*exp(-dist*.85);
    surf+=GOLD*passPulse*(.25+.75*pow(1.-cosT,2.))*.9;
-   float fog=exp(-dist*.10)*smoothstep(.05,.95,pos.z-travel); // passing gate dissolves
+   float fog=exp(-dist*SC2)*smoothstep(.05,.95,pos.z-travel); // passing gate dissolves
    vec3 fogCol=mix(GROUND,VIOLET_D,exp(-length(uv)*1.3));
    col=mix(fogCol,surf,fog);
  }
@@ -200,7 +209,7 @@ vec4 blade(vec2 uv,float fi,float layer,float t){
  float twistPh=wy*2.4-t*SPEED*(1.1+MID)+seed+TWIST*3.;
  float turn=cos(twistPh);
  float taper=smoothstep(height,height-.55,uv.y)*smoothstep(-1.45,-1.05,uv.y);
- float w=(.125+.045*hash21(vec2(seed,3.)))/depth*taper*(.34+.66*abs(turn)); // wide silk
+ float w=(.125+.045*hash21(vec2(seed,3.)))/depth*taper*(.34+.66*abs(turn))*SC0; // wide silk
  float dx=uv.x-cx;
  float across=clamp(dx/max(w,.001),-1.4,1.4);
  float alpha=smoothstep(1.,.55,abs(across))*taper;
@@ -237,7 +246,7 @@ vec3 sceneRibbon(vec2 uvIn,float t){
  vec2 uv=uvIn/PINCH;
  vec2 wob=vec2(fbm(uv*2.4+vec2(t*.10,-t*.07)),fbm(uv*2.4+vec2(5.2-t*.08,t*.06)))-.5;
  uv+=wob*.040*(1.+TREB*.8);
- vec3 col=mix(vec3(.006,.045,.075),vec3(.014,.17,.21),smoothstep(-1.3,1.5,uv.y));
+ vec3 col=mix(vec3(.004,.018,.028),vec3(.008,.07,.08),smoothstep(-1.3,1.5,uv.y));
  col=mix(col,VIOLET_D*.8,smoothstep(.4,1.6,-uv.y)*.6);
  vec3 ro=vec3(P.x*.3,P.y*.3,0.);vec3 rd=normalize(vec3(uv,1.5));
  vec3 shaft=vec3(0.);vec3 trans=vec3(1.);
@@ -248,7 +257,7 @@ vec3 sceneRibbon(vec2 uvIn,float t){
    dens=pow(smoothstep(.42,.88,dens),2.2);
    dens*=.65+.55*caustic(p.xy*1.3+vec2(0.,-t*.15),t*.6);
    float li=exp(-s*.28)*smoothstep(-1.4,1.3,p.y);
-   shaft+=trans*mix(TEAL,GOLD,.35)*dens*li*phase*.080;
+   shaft+=trans*mix(TEAL,GOLD,.55)*dens*li*phase*.080*SC1;
    trans*=exp(-dens*vec3(.16,.10,.06));}
  col+=shaft*GLOW*(1.+TREB*.6);
  // dark mandala sand floor, gold-teal caustics (not washed yellow)
@@ -294,12 +303,13 @@ vec2 mapPlanet(vec3 p,float t){
  float d=length(p)-1.-disp;float id=1.;
  vec3 q=p;q.xz=rot(.30+TWIST*.25)*q.xz;q.xy=rot(-.16+P.x*.2)*q.xy;q.yz=rot(.46+P.y*.2)*q.yz;
  float rr=length(q.xz);
- float dRing=length(vec2(rr-1.58,q.y*3.4))-.40;
+ float dRing=length(vec2(rr-1.58*SC0,q.y*3.4))-.34*SC0;
  if(dRing<d){d=dRing;id=2.;}
  float pth=atan(q.z,q.x);
  float dPetal=length(vec2(rr-(2.16+.10*cos(pth*SYM)),q.y))-.040;
  if(dPetal<d){d=dPetal;id=3.;}
  for(int i=0;i<6;i++){float fi=float(i);
+   if(fi>=SC1) break;
    float dm=length(p-moonPos(fi,t))-(.070+.028*sin(fi*12.9)*.5+.024);
    if(dm<d){d=dm;id=4.+fi;}}
  return vec2(d,id);}
@@ -307,7 +317,7 @@ vec3 normPlanet(vec3 p,float t){float e=.0018;vec2 k=vec2(1.,-1.);
  return normalize(k.xyy*mapPlanet(p+k.xyy*e,t).x+k.yyx*mapPlanet(p+k.yyx*e,t).x+
                   k.yxy*mapPlanet(p+k.yxy*e,t).x+k.xxx*mapPlanet(p+k.xxx*e,t).x);}
 vec3 scenePlanet(vec2 uv,float t){
- vec3 ro=vec3(P.x*1.25,.55+P.y*1.05,3.60);
+ vec3 ro=vec3(P.x*1.15,.72+P.y*.9,3.15);
  vec3 fw=normalize(vec3(0.,-.20,0.)-ro);
  vec3 rt=normalize(cross(fw,vec3(0.,1.,0.)));vec3 up=cross(rt,fw);
  vec3 rd=normalize(fw*1.38+rt*uv.x+up*uv.y);
@@ -347,7 +357,7 @@ vec3 scenePlanet(vec2 uv,float t){
      surf=land*(.10+1.20*dif*term);
      float lace=.5+.5*sin(lon*SYM*2.+sin(lat*14.)*2.);
      surf+=ROSE*pow(lace,10.)*(1.-term)*.55;                  // sparse night lights
-     surf+=TEAL*fres*(.95+BASS*.9);                            // teal atmosphere rim
+     surf+=TEAL*fres*(.55+SC2*.5+BASS*.6);                     // teal atmosphere rim
      surf+=IVORY*pow(max(dot(reflect(rd,n),ld),0.),70.)*.55;
      // brainstorm top-1: moon-eclipse shadow sweeps the disc every ~16s
      float sweep=fract(t/16.);
@@ -480,10 +490,25 @@ mandImg.onload=()=>{gl.bindTexture(gl.TEXTURE_2D,mandTex);
 mandImg.onerror=()=>{window.__mandala={loaded:false,src:mandImg.src}};
 mandImg.src='assets/mandala-'+['lotus','crystal','hero','ember'][mode]+'.jpg';
 // adaptive DPR: start capped at 1.5, step down if frames run long, recover if fast
-let scale=Math.min(devicePixelRatio||1,1.5);const scaleCap=scale;
+let scale=Math.min(Math.max(devicePixelRatio||1,1),2);const scaleCap=scale;
 function resize(){c.width=Math.round(innerWidth*scale);c.height=Math.round(innerHeight*scale);gl.viewport(0,0,c.width,c.height)}
 addEventListener('resize',resize);resize();
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let gateAudio=null, lastGate=-1;
+function gateChime(){
+  try{
+    gateAudio=gateAudio||new (window.AudioContext||window.webkitAudioContext)();
+    if(gateAudio.state==='suspended') gateAudio.resume();
+    const o=gateAudio.createOscillator(), g=gateAudio.createGain();
+    o.type='sine'; o.frequency.value=523.25;
+    g.gain.value=.0001; o.connect(g); g.connect(gateAudio.destination);
+    const t=gateAudio.currentTime;
+    g.gain.exponentialRampToValueAtTime(.045,t+.02);
+    g.gain.exponentialRampToValueAtTime(.0001,t+.28);
+    o.start(t); o.stop(t+.3);
+  }catch(e){}
+}
+c.addEventListener('pointerdown',()=>{ if(gateAudio&&gateAudio.state==='suspended') gateAudio.resume(); },{passive:true});
 // ---- touch channel (scene-local; never writes window.__lab audio fields) ----
 // pos steers, velocity sways/bends, pressure swells, tap spawns a ripple,
 // two-pointer pinch zooms (persists; double-tap resets), wheel = desktop pinch.
@@ -539,7 +564,7 @@ let acc=0,last=performance.now(),frameMs=16,frames=0;
 (function frame(now){requestAnimationFrame(frame);const rawDt=(now-last)/1000;const dt=Math.min(.05,rawDt);last=now;
  frameMs=frameMs*.92+Math.min(rawDt*1000,100)*.08;
  if(++frames>=40){frames=0;
-   if(frameMs>21&&scale>.55){scale=Math.max(.55,scale*.82);resize()}
+   if(frameMs>21&&scale>1){scale=Math.max(1,scale*.82);resize()}
    else if(frameMs<11.5&&scale<scaleCap){scale=Math.min(scaleCap,scale*1.12);resize()}}
  const steps=Math.max(1,Math.ceil(dt/.008)),h=dt/steps;
  for(let i=0;i<steps;i++){ // m x'' = k(target-x) - c x'
@@ -564,6 +589,20 @@ let acc=0,last=performance.now(),frameMs=16,frames=0;
  gl.uniform1f(U('TWIST'),L.effTwist);gl.uniform1f(U('GLOW'),L.effGlow);gl.uniform1f(U('SYM'),L.symmetry);
  gl.uniform1f(U('BASS'),L.bass);gl.uniform1f(U('MID'),L.mid);gl.uniform1f(U('TREB'),L.treble);
  gl.uniform1i(U('MODE'),mode);gl.uniform1i(U('MAND'),0);gl.uniform1f(U('MAND_ON'),mandOn);
+ const SC=window.__scene||{};
+ const sc0=mode===0?(SC.gate||1):mode===1?(SC.kelp||1):mode===2?(SC.ring||1):1;
+ const sc1=mode===0?(SC.flight||.8)/.8:mode===1?(SC.rays||.85):mode===2?(SC.moons==null?6:SC.moons):1;
+ const sc2=mode===0?(SC.fog||.10):mode===1?(SC.current||1):mode===2?(SC.atmo||.95):1;
+ gl.uniform1f(U('SC0'),sc0);gl.uniform1f(U('SC1'),sc1);gl.uniform1f(U('SC2'),sc2);
+ gl.uniform1f(U('PAL'),(L.paletteShift||0)*.45);
+ const pr=L.paletteRgb||[0,0,0];
+ gl.uniform3f(U('PALRGB'),pr[0],pr[1],pr[2]);
+ gl.uniform1f(U('PALMIX'), L.paletteHue? .62 : 0);
  gl.drawArrays(gl.TRIANGLES,0,3);
+ if(mode===0){
+   const travel=acc*(L.effSpeed||.8)*1.15*((window.__scene&&window.__scene.flight)||.8)/.8;
+   const gate=Math.floor(travel/2.05);
+   if(gate!==lastGate){ if(lastGate>=0) gateChime(); lastGate=gate; }
+ }
  window.__state={t:acc,mode,scale,frameMs,touch:{...touch}}})(performance.now());
 })();
